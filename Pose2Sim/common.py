@@ -12,13 +12,14 @@ Functions shared between modules, and other utilities
 
 ## INIT
 import os
+import sys
 import logging
 import matplotlib as mpl
+headless = not (os.environ.get('DISPLAY') or sys.platform in ('win32', 'darwin'))
 try:
-    mpl.use('qtagg')
+    mpl.use('Agg' if headless else 'qtagg')
     import matplotlib.pyplot as plt
-    fig = plt.figure()
-    plt.close(fig)
+    fig = plt.figure(); plt.close(fig)
 except Exception as e:
     logging.warning(f"GUI not available ({e}), falling back to 'Agg' backend.")
     mpl.use('Agg')
@@ -33,7 +34,6 @@ from scipy.optimize import linear_sum_assignment
 import re
 import cv2
 import c3d
-import sys
 import itertools as it
 from anytree import PreOrderIter
 from importlib.metadata import version
@@ -172,6 +172,18 @@ class plotWindow():
 
 
 ## FUNCTIONS
+def close_plots(pw):
+    '''
+    Close a plotWindow (show=True) or a list of (title, figure) tuples (show=False).
+    '''
+    
+    if isinstance(pw, list):
+        for _, f in pw:
+            plt.close(f)
+    else:
+        pw.close()
+
+
 def is_video_file(path):
     '''
     Check if the given path is a video file based on its extension.
@@ -198,7 +210,7 @@ def is_image_file(path):
     - bool: True if the path is an image file, False otherwise.
     '''
 
-    image_extensions = {'.png', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff', '.webp'}
+    image_extensions = {'.png', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff', '.webp', '.pdf'}
     return Path(path).is_file() and Path(path).suffix.lower() in image_extensions
 
 
@@ -612,6 +624,48 @@ def bounding_boxes(js_file, margin_percent=0.1, around='extremities'):
     return bounding_boxes   
 
 
+def read_calib(calib_file):
+    '''
+    Retrieve intrinsic parameters from a Pose2Sim .toml calibration file.
+    K=D=None for cameras whose matrix or distortions are missing.
+
+    INPUTS:
+    - calib_file: path to .toml calibration file: string
+    
+    OUTPUTS:
+    - ret, C, S, D, K, R, T lists
+    '''
+
+    calib_data = rtoml.load(Path(calib_file))
+
+    # Flatten camera names
+    if "cameras" in calib_data:
+        calib_data = {f"cameras.{k}": v for k, v in calib_data["cameras"].items()}
+
+    # Retrieve data
+    ret, C, S, D, K, R, T = [], [], [], [], [], [], []
+    for cam, data in calib_data.items():
+        if cam == 'metadata':
+            continue
+        ret.append(0.0)
+        C.append(data.get('name', cam.replace('.', '_')))
+        S.append(data.get('size'))
+        try:
+            K_i = np.array(data['matrix'], dtype=float)
+            D_i = list(data['distortions'])
+            assert K_i.shape == (3, 3) and K_i[0, 0] > 0 and len(D_i) >= 4
+        except Exception:
+            K_i, D_i = None, None # to be estimated
+        K.append(K_i)
+        D.append(D_i)
+        R.append([0.0, 0.0, 0.0])
+        T.append([0.0, 0.0, 0.0])
+    if not C:
+        raise ValueError('No camera found in file.')
+
+    return ret, C, S, D, K, R, T
+
+
 def retrieve_calib_params(calib_file):
     '''
     Compute projection matrices from toml calibration file.
@@ -1001,7 +1055,7 @@ def create_c3d_file(c3d_path, marker_names, trc_data_np):
     # write c3d file
     writer = c3d.Writer(point_rate=frame_rate, analog_rate=0, point_scale=1.0, point_units='mm', gen_scale=-1.0)
     writer.set_point_labels(marker_names)
-    writer.set_screen_axis(X='+Z', Y='+Y')
+    writer.set_screen_axis(X='+X', Y='+Z')
     
     for frame in trc_data_np:
         residuals = np.full((len(marker_names), 1), 0.0)
@@ -1600,7 +1654,7 @@ def sort_people_rtmlib(pose_tracker, keypoints, scores):
     return sorted_keypoints, sorted_scores
 
 
-def sort_people_deepsort(keypoints, scores, deepsort_tracker, frame,frame_count):
+def sort_people_deepsort(keypoints, scores, deepsort_tracker, frame, frame_count):
     '''
     Associate persons across frames (DeepSort method)
 
