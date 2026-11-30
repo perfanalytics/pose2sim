@@ -542,8 +542,8 @@ Film your participant(s) from at least 2 points of view.
 > - **Compress videos:** Increasing crf from 20 to 30 has virtually no impact on accuracy, and *decreases storage use by up to 10 times*.
 > - **Decrease resolution:** Decreasing from HD (1080 x 1920) to SD (720 x 1280) or even further has little impact, and *decreases storage use by about 8 times*.
 > - **Audio does not matter:** Audio tracks take between 1 and (rarely) 10% of the file size.
-> - **Camera number:** 6 is generally a good camera number. Of course, complex motions and occlusions require more cameras, and gait requires fewer.
-> - **Face blurring:** Preserves privacy with little impact on accuracy. 
+> - **Camera number:** 6 is generally a good camera number. Going from 8 to 4 cameras cost only about 1.5° of MAE. Of course, complex motions and occlusions require more cameras, and gait requires fewer.
+> - **Face blurring:** Preserves privacy with little impact on accuracy (none if done with `blur_faces=True` since faces are blurred after pose estimation).
 > - **Keep high framerate:** Framerates below 60 Hz lead to accuracy drops, especially for fast motions.
 > 
 > In practice, here is how you can compress your video and decrease its resolution with ffmpeg:
@@ -2087,9 +2087,9 @@ Run `uv pip install pose2sim --upgrade` to get the latest version!
   - Going from 8 to 4 cameras cost only about 1.5° of MAE
   - With 2 cameras, front or back pairs separated by 70–80° works best, same-quadrant pairs separated by 28° works worst
 - Frame rate: High impact. Aim for at least 60 fps for dynamic tasks, and higher for impacts
-- Compression: Low impact
-- Resolution: Low impact
-- Face blurring: Low impact
+- Compression: Low impact up to crf 30
+- Resolution: Low impact down to SD
+- Face blurring: Low impact. No impact if done with `blur_faces=True` since faces are blurred after pose estimation
 - Calibration: Low impact (1 cm calibration error costs under 0.5°)
 
 <br>
