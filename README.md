@@ -59,6 +59,9 @@ https://github.com/user-attachments/assets/51a9c5a1-a168-4747-9f99-b0670927df95
 > - 🏥 Clinical Assessment (gait analysis in doctor's office)
 > - 🎭 Animation (outdoor 3D capture with fully clothed subjects)
 > - 🔬 Research (biomechanics studies with multiple participants)
+> 
+>  --> **See [Validation studies here](https://perfanalytics.github.io/pose2sim/#validation-studies)**
+
 
 > [!NOTE]
 > *Fun fact:* Pose2Sim stands for "OpenPose to OpenSim", as it originally used *OpenPose* inputs (2D keypoints coordinates) and led to an OpenSim result (full-body 3D joint angles). Pose estimation is now performed with more recent models from [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose), and custom models (from [DeepLabCut](https://www.mackenziemathislab.org/deeplabcut), for example) can also be used.
@@ -2066,7 +2069,7 @@ Run `uv pip install pose2sim --upgrade` to get the latest version!
 
 **Accuracy:**
 
-- Typical errors on lower-body angles: 3–5°.
+- Typical errors on lower-body angles: 3–5°
 - Weak spots: 
   - Ankle and foot
   - Transverse-plane angles, especially hip rotation
@@ -2079,11 +2082,11 @@ Run `uv pip install pose2sim --upgrade` to get the latest version!
 **Ideal setup:**
 
 - Cameras: 
-  - Placement matters more than quantity. 
+  - Placement matters more than quantity
   - Foot visibility is especially important. Hip rotation is what degrades the most when lowering camera number
-  - Going from 8 to 4 cameras cost only about 1.5° of MAE. 
+  - Going from 8 to 4 cameras cost only about 1.5° of MAE
   - With 2 cameras, front or back pairs separated by 70–80° works best, same-quadrant pairs separated by 28° works worst
-- Frame rate: High impact. Aim for at least 60 fps for dynamic tasks, and higher for impacts. 
+- Frame rate: High impact. Aim for at least 60 fps for dynamic tasks, and higher for impacts
 - Compression: Low impact
 - Resolution: Low impact
 - Face blurring: Low impact
@@ -2204,13 +2207,21 @@ Find the Sports2D validation studies [here](https://davidpagnon.github.io/Sports
 
 <br>
 
+- *Chaumeil, A., Muller, A., Dumas, R., & Robert, T. (2023/2024). Effect of a confidence-based weighted 3D point reconstruction for markerless motion capture with a reduced number of cameras. Computer Methods in Biomechanics and Biomedical Engineering: Imaging & Visualization, 11(7). [https://www.tandfonline.com/doi/full/10.1080/21681163.2023.2292067](https://www.tandfonline.com/doi/full/10.1080/21681163.2023.2292067)*
+
+  --> Using Pose2Sim's likelihood-weighted triangulation reduces both average and maximum 3D reconstruction errors when fewer cameras are used. Large errors (> 4 cm) are significantly reduced, without slowing down calculation like volumetric triangulation does.
+
+  <img src="Content/website/Chaumeil2023.jpg" width="760">
+
+<br>
+
 ### 2022
 
 - *Pagnon, D., Domalain, M., & Reveret, L. (2022). Pose2Sim: An end-to-end workflow for 3D markerless sports kinematics—Part 2: Accuracy. Sensors, 22(7), 2712. [https://doi.org/10.3390/s22072712](https://doi.org/10.3390/s22072712)*
 
-  <img src="Content/website/Pagnon2022.png" width="760">
-
   --> Mean lower-body joint angle errors averaged over all joint angles and DoF were between 1.9° and 5.3°. Upper-body errors were slightly larger. Evaluated for one single subject in walking, running, and cycling, using 8 synthetic cameras @ 30 fps.
+
+  <img src="Content/website/Pagnon2022.png" width="760">
 
 <br>
 
@@ -2224,6 +2235,7 @@ Find the Sports2D validation studies [here](https://davidpagnon.github.io/Sports
 
 - *Pagnon, D., Domalain, M., & Reveret, L. (2021). Pose2Sim: An end-to-end workflow for 3D markerless sports kinematics—Part 1: Robustness. Sensors, 21(19), 6530. [https://doi.org/10.3390/s21196530](https://doi.org/10.3390/s21196530)*
 
+  --> Pose2Sim was robust to 1 cm calibration error (MAE < 0.5°), Image blur and compression (MAE between 0.9° and 1.7°), and using 4 cameras instead of 8 (MAE between 1.5° and 1.6°). Evaluated for one single subject in walking, running, and cycling, with synthetic cameras @ 30 fps.
+
   <img src="Content/website/Pagnon2021.png" width="760">
 
-  --> Pose2Sim was robust to 1 cm calibration error (MAE < 0.5°), Image blur and compression (MAE between 0.9° and 1.7°), and using 4 cameras instead of 8 (MAE between 1.5° and 1.6°). Evaluated for one single subject in walking, running, and cycling, with synthetic cameras @ 30 fps.
