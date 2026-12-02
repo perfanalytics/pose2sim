@@ -66,6 +66,56 @@ __status__ = "Development"
 
 
 ## FUNCTIONS
+class TestNokovCalibration(unittest.TestCase):
+    def test_nokov_conversion(self):
+        from tempfile import TemporaryDirectory
+        import cv2
+        import numpy as np
+        from Pose2Sim.calibration import calibrate_cams_all, read_extrinsic_yml, read_intrinsic_yml
+        from Pose2Sim.Utilities.calib_from_nokov import calib_from_nokov_func
+
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp) / 'Calibration'
+            folder.mkdir()
+            source = folder / 'setup.cal'
+            text = ('[Camera]\nNumberOf=1\n[Width]\n640\n[Height]\n480\n[InExKK]\n'
+                    '10,0.01,0.02,320,240,1000,0,0,0,0,90,0.001,-0.00001,0.002,-0.003\n')
+            source.write_text(text)
+            config = {'project': {'session_dir': tmp}, 'calibration': {'convert': {'convert_from': 'nokov'}}}
+            calibrate_cams_all(config)
+            native = folder / 'Calib_nokov.toml'
+            self.assertEqual(set(folder.iterdir()), {native, source})
+            expected = rtoml.load(native)
+            out = Path(tmp) / 'utility'
+            result = calib_from_nokov_func(source, out)
+            self.assertEqual(list(out.iterdir()), [result])
+            self.assertEqual(rtoml.load(result), expected)
+            cam = expected['cam_1']
+            np.testing.assert_allclose(cam['matrix'], [[1000, 0, 320], [0, 500, 240], [0, 0, 1]])
+            np.testing.assert_allclose(cam['rotation'], [0, 0, -np.pi/2])
+            np.testing.assert_allclose(cam['translation'], [0, 1, 0], atol=1e-14)
+            np.testing.assert_allclose(cam['distortions'], [0.1, -0.1, 0.02, -0.03])
+
+            calib_from_nokov_func(source, out, opencv=True, easymocap=True, text=True)
+            self.assertEqual((out / 'setup.txt').read_text(), text)
+            names, _, matrices, _ = read_intrinsic_yml(str(out / 'intri.yml'))
+            self.assertEqual(names, ['cam_1'])
+            np.testing.assert_allclose(matrices[0], cam['matrix'])
+            _, rotations, translations = read_extrinsic_yml(str(out / 'extri.yml'))
+            np.testing.assert_allclose(rotations[0], cam['rotation'])
+            np.testing.assert_allclose(translations[0], cam['translation'])
+            storage = cv2.FileStorage(str(out / 'Calib.yaml'), cv2.FILE_STORAGE_READ)
+            try:
+                np.testing.assert_allclose(storage.getNode('K_1').mat(), cam['matrix'])
+            finally:
+                storage.release()
+
+            source.write_text(text.replace('NumberOf=1', 'NumberOf=2'))
+            with self.assertRaisesRegex(ValueError, 'camera count'):
+                calibrate_cams_all(config)
+            self.assertEqual(rtoml.load(native), expected)
+
+
 class TestWorkflow(unittest.TestCase):
     @patch('builtins.input', return_value='no')  # Mock input() to return 'no'
     def test_workflow(self, mock_input):
@@ -220,7 +270,7 @@ def main():
     Can be called from command line or as a console script.
     '''
 
-    suite = unittest.TestLoader().loadTestsFromTestCase(TestWorkflow)
+    suite = unittest.TestLoader().loadTestsFromModule(sys.modules[__name__])
     runner = unittest.TextTestRunner(verbosity=2, stream=sys.stdout, buffer=False)
     result = runner.run(suite)
     sys.exit(not result.wasSuccessful())

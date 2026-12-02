@@ -10,7 +10,7 @@
 Use this module to calibrate your cameras and save results to a .toml file.
 
 Several ways to do it:
-- Convert existing calibration files from Qualisys, Optitrack, Vicon, EasyMocap, bioCV, or OpenCap
+- Convert existing calibration files from Qualisys, Optitrack, Vicon, NOKOV, EasyMocap, bioCV, or OpenCap
 - Calibrate from scratch
   - Intrinsics: Use a checkerboard or a charucoboard
       Optional for scene calibration. Otherwise estimated assuming 
@@ -332,6 +332,20 @@ def read_vicon(vicon_path):
     C, S, D, K, R, T = zip(*sorted_cams)
 
     return ret, C, S, D, K, R, T
+
+
+def calib_nokov_fun(file_to_convert_path, binning_factor=1):
+    '''Read a NOKOV XINGYING .cal file in the calibration pipeline's native units.'''
+    from Pose2Sim.Utilities.calib_from_nokov import read_nokov_cameras, read_nokov_text
+
+    cameras = read_nokov_cameras(read_nokov_text(file_to_convert_path))
+    C = list(cameras)
+    S = [cam['size'] for cam in cameras.values()]
+    D = [cam['distortions'] for cam in cameras.values()]
+    K = [np.array(cam['matrix']) for cam in cameras.values()]
+    R = [cam['rotation'] for cam in cameras.values()]
+    T = [cam['translation'] for cam in cameras.values()]
+    return [np.nan]*len(C), C, S, D, K, R, T
 
 
 def read_intrinsic_yml(intrinsic_path):
@@ -1940,6 +1954,10 @@ def calibrate_cams_all(config_dict):
                 convert_ext = '.xcp'
                 file_to_convert_path = next(Path(calib_dir).glob(f'*{convert_ext}'))
                 binning_factor = 1
+            elif convert_filetype=='nokov':
+                convert_ext = '.cal'
+                file_to_convert_path = sorted(Path(calib_dir).glob(f'*{convert_ext}'))
+                binning_factor = 1
             elif convert_filetype=='opencap': # all files with .pickle extension
                 convert_ext = '.pickle'
                 file_to_convert_path = sorted(Path(calib_dir).glob(f'*{convert_ext}'))
@@ -1967,6 +1985,10 @@ def calibrate_cams_all(config_dict):
         except:
             raise NameError(f'No file with {convert_ext} extension found in {calib_dir}.')
         
+        if convert_filetype=='nokov':
+            if len(file_to_convert_path) != 1:
+                raise ValueError(f'Expected one NOKOV .cal file in {calib_dir}.')
+            file_to_convert_path = file_to_convert_path[0]
         calib_output_path = Path(calib_dir) / f'Calib_{convert_filetype}.toml'
         calib_full_type = '_'.join([calib_type, convert_filetype])
         args_calib_fun = [file_to_convert_path, binning_factor]
@@ -1989,6 +2011,7 @@ def calibrate_cams_all(config_dict):
         'convert_qualisys': calib_qca_fun,
         'convert_optitrack': calib_optitrack_fun,
         'convert_vicon': calib_vicon_fun,
+        'convert_nokov': calib_nokov_fun,
         'convert_opencap': calib_opencap_fun,
         'convert_easymocap': calib_easymocap_fun,
         'convert_biocv': calib_biocv_fun,
@@ -2003,4 +2026,7 @@ def calibrate_cams_all(config_dict):
     toml_write(calib_output_path, C, S, D, K, R, T)
     
     # Recap message
-    recap_calibrate(ret, calib_output_path, calib_full_type)
+    if calib_full_type == 'convert_nokov':
+        logging.info(f'Calibration file is stored at {calib_output_path}.')
+    else:
+        recap_calibrate(ret, calib_output_path, calib_full_type)
