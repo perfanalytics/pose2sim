@@ -1100,6 +1100,20 @@ Pose2Sim.filtering()
 
 <img src="Content/P2S_filtering.png" width="760">
 
+
+
+
+
+TIP
+If you want to filter a specific trc file without having to set up the whole directory structure, you can use the `filter_trc.py` script (see [Utilities](#utilities)):
+
+```cmd  
+
+```
+
+
+
+
 </br>
 
 Check your filtration with the displayed figures, and visualize your .trc file in OpenSim. If your filtering is not satisfying, try and change the parameters in the [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file.
@@ -2071,10 +2085,12 @@ Run `uv pip install pose2sim --upgrade` to get the latest version!
 
 - Typical errors on lower-body angles: 3–5°
 - Weak spots: 
-  - Ankle and foot
+  - Ankle and foot angles
   - Transverse-plane angles, especially hip rotation
   - Systematic hip offsets (large errors but high correlations)
   - Elbow and wrist acceptable, but pronation/supination and shoulder angles are worse
+  - Lack of detected points at the spine and the forefoot
+  - Upside-down or sideways poses are not well detected
   - Positions and velocities are reliable, accelerations are underestimated compared with IMUs
 
 <br> 
@@ -2224,6 +2240,12 @@ Find the Sports2D validation studies [here](https://davidpagnon.github.io/Sports
   <img src="Content/website/Pagnon2022.png" width="760">
 
 <br>
+
+- *Pagnon, D., Domalain, M., Robert, T., Lahkar, B. K., Moussa, I., Saulière, G., ... & Reveret, L. (2022, August). A 3D markerless protocol with action cameras-Key performance indicators in boxing. In European College of Sport Science. [https://hal.science/hal-03790926/](https://hal.science/hal-03790926/)*
+
+  --> Translations, velocities, and angles in elite boxing were in excellent agreement (CMC > 0.95) with marker-based data when using Qualisys cameras with perfect calibration and synchronization. Results remained excellent even with GoPros using Pose2SSim calibration and synchronization tools. Using the default OpenPose pose model slightly degraded accuracy. 8 GoPros @ 60 fps were used to record 3 elite boxers performing 2 tasks 6 times.
+
+  <img src="Content/website/Pagnon2022.png" width="760">
 
 - *Pagnon, D., Domalain, M., & Reveret, L. (2022). Pose2Sim: An open-source Python package for multiview markerless kinematics. Journal of Open Source Software, 7(77), 4362. [https://doi.org/10.21105/joss.04362](https://doi.org/10.21105/joss.04362)*
 
