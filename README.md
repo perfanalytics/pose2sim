@@ -1103,17 +1103,6 @@ Pose2Sim.filtering()
 
 
 
-
-TIP
-If you want to filter a specific trc file without having to set up the whole directory structure, you can use the `filter_trc.py` script (see [Utilities](#utilities)):
-
-```cmd  
-
-```
-
-
-
-
 </br>
 
 Check your filtration with the displayed figures, and visualize your .trc file in OpenSim. If your filtering is not satisfying, try and change the parameters in the [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file.
@@ -2245,7 +2234,7 @@ Find the Sports2D validation studies [here](https://davidpagnon.github.io/Sports
 
   --> Translations, velocities, and angles in elite boxing were in excellent agreement (CMC > 0.95) with marker-based data when using Qualisys cameras with perfect calibration and synchronization. Results remained excellent even with GoPros using Pose2SSim calibration and synchronization tools. Using the default OpenPose pose model slightly degraded accuracy. 8 GoPros @ 60 fps were used to record 3 elite boxers performing 2 tasks 6 times.
 
-  <img src="Content/website/Pagnon2022.png" width="760">
+  <img src="Content/website/Pagnon2022b.png" width="760">
 
 - *Pagnon, D., Domalain, M., & Reveret, L. (2022). Pose2Sim: An open-source Python package for multiview markerless kinematics. Journal of Open Source Software, 7(77), 4362. [https://doi.org/10.21105/joss.04362](https://doi.org/10.21105/joss.04362)*
 
