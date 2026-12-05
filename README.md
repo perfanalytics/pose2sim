@@ -2236,6 +2236,8 @@ Find the Sports2D validation studies [here](https://davidpagnon.github.io/Sports
 
   <img src="Content/website/Pagnon2022b.png" width="760">
 
+<br>
+
 - *Pagnon, D., Domalain, M., & Reveret, L. (2022). Pose2Sim: An open-source Python package for multiview markerless kinematics. Journal of Open Source Software, 7(77), 4362. [https://doi.org/10.21105/joss.04362](https://doi.org/10.21105/joss.04362)*
 
   --> Software paper.
