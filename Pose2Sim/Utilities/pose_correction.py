@@ -1033,6 +1033,12 @@ class PoseCorrectionApp:
     # UI
     # ==================================================================
     def build_ui(self):
+        self.paned = ttk.PanedWindow(self.root, orient="horizontal")
+        self.paned.grid(row=0, column=0, columnspan=2, sticky="nsew", padx=4, pady=4)
+        self.root.grid_rowconfigure(0, weight=1)
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_columnconfigure(1, weight=1)
+
         self.build_control_panel()
         self.build_camera_area()
         self.build_status_bar()
@@ -1040,13 +1046,11 @@ class PoseCorrectionApp:
 
     def build_control_panel(self):
         # The panel scrolls, so every box stays reachable on small screens.
-        outer = ttk.Frame(self.root, width=self.CONTROL_PANEL_WIDTH)
-        outer.grid(row=0, column=0, sticky="ns", padx=8, pady=8)
-        outer.grid_propagate(False)
+        outer = ttk.Frame(self.paned, width=self.CONTROL_PANEL_WIDTH)
         outer.pack_propagate(False)
+        self.paned.add(outer, weight=0)
         background = ttk.Style().lookup("TFrame", "background") or None
-        canvas = tk.Canvas(outer, highlightthickness=0, borderwidth=0,
-                           width=self.CONTROL_PANEL_WIDTH - 18, background=background)
+        canvas = tk.Canvas(outer, highlightthickness=0, borderwidth=0, background=background)
         bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
         canvas.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
@@ -1055,8 +1059,15 @@ class PoseCorrectionApp:
         window = canvas.create_window((0, 0), window=panel, anchor="nw")
         panel.bind("<Configure>",
                    lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>",
-                    lambda e: canvas.itemconfigure(window, width=e.width))
+        wrapped_labels = []
+
+        def sync_canvas_width(e):
+            canvas.itemconfigure(window, width=e.width)
+            wrap = max(160, e.width - 38)
+            for lbl in wrapped_labels:
+                lbl.configure(wraplength=wrap)
+
+        canvas.bind("<Configure>", sync_canvas_width)
 
         def wheel(event):
             # only over the panel, and not over the list, which scrolls itself
@@ -1242,8 +1253,8 @@ class PoseCorrectionApp:
         return tips.section(parent, title, key)
 
     def build_camera_area(self):
-        area = ttk.Frame(self.root)
-        area.grid(row=0, column=1, sticky="nsew", padx=(0, 8), pady=8)
+        area = ttk.Frame(self.paned)
+        self.paned.add(area, weight=1)
         area.grid_rowconfigure(0, weight=1)
         area.grid_columnconfigure(0, weight=1)
 
