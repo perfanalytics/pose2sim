@@ -1484,7 +1484,7 @@ def synchronize_cams_all(config_dict):
     except:
         raise ValueError(f'No json files found in {pose_dir} subdirectories. Make sure you run Pose2Sim.poseEstimation() first.')
     pose_listdirs_names = sort_stringlist_by_last_number(pose_listdirs_names)
-    json_dirs_names = [k for k in pose_listdirs_names if 'json' in k]
+    json_dirs_names = [k for k in pose_listdirs_names if 'json' in k and 'backup' not in k]
     json_dirs = [Path(pose_dir) / j_d for j_d in json_dirs_names] # list of json directories in pose_dir
     json_files_names = [fnmatch.filter(os.listdir(Path(pose_dir) / js_dir), '*.json') for js_dir in json_dirs_names]
     json_files_names = [sort_stringlist_by_last_number(j) for j in json_files_names]

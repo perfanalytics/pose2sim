@@ -720,7 +720,7 @@ def associate_all(config_dict):
         os.listdir(Path(pose_dir) / pose_listdirs_names[0])[0]
     except:
         raise ValueError(f'No json files found in {pose_dir} subdirectories. Make sure you run Pose2Sim.poseEstimation() first.')
-    json_dirs_names = [k for k in pose_listdirs_names if 'json' in k]
+    json_dirs_names = [k for k in pose_listdirs_names if 'json' in k and 'backup' not in k]
     try: 
         json_files_names = [fnmatch.filter(os.listdir(Path(poseSync_dir) / js_dir), '*.json') for js_dir in json_dirs_names]
     except:

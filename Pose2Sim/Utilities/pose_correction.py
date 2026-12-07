@@ -364,7 +364,7 @@ def find_pose_folders(root):
     found = []
     for name in POSE_ORDER:
         for d in root.rglob(name):
-            if d.is_dir() and "-backup" not in str(d):
+            if d.is_dir() and "backup" not in str(d):
                 if any(has_keypoints(s) for s in d.iterdir() if s.is_dir()):
                     found.append(d)
     best = {}
@@ -489,7 +489,7 @@ class Sequence:
 
     def _load(self):
         subdirs = [d for d in sorted(self.root.iterdir())
-                   if d.is_dir() and has_keypoints(d)]
+                   if d.is_dir() and has_keypoints(d) and 'backup' not in str(d)]
         if not subdirs and has_keypoints(self.root):
             subdirs = [self.root]
         if not subdirs:
@@ -895,8 +895,7 @@ def find_video(pose_dir, cam_name):
 # ===========================================================================
 class PoseCorrectionApp:
     # ===== APPLICATION CONSTANTS =====
-
-    CONTROL_PANEL_WIDTH = 300
+    CONTROL_PANEL_WIDTH = 350
     HIT_RADIUS = 14              # px within which a click grabs a point
     FRAME_CACHE = 40             # decoded video frames kept per camera
 
@@ -1105,7 +1104,7 @@ class PoseCorrectionApp:
         row = ttk.Frame(box)
         row.pack(fill="x", padx=8, pady=(0, 4))
         ttk.Checkbutton(row, text="Flag camera disagreement", variable=self.flag_cameras,
-                        command=self.redraw_all).pack(side="left")
+                        command=self.on_flag_cameras).pack(side="left")
         self._info(row, "cameras")
         row = ttk.Frame(box)
         row.pack(fill="x", padx=(28, 8), pady=(0, 4))
@@ -1348,7 +1347,8 @@ class PoseCorrectionApp:
         found = find_pose_folders(path)
         if not found:
             messagebox.showinfo(
-                f"Nothing to correct. No keypoint folders (Pose2Sim) under\n{path}\n\nRun pose estimation first.")
+                "Nothing to correct", 
+                f"Select either a Pose2Sim project folder or a pose folder.\nNot found at {path}.\nRun pose estimation if not done yet.")
             return
         if len(found) == 1:
             self.load_folder(found[0])
@@ -2358,9 +2358,6 @@ class PoseCorrectionApp:
                 warning, info = self.calibration_health(note)
             elif not warning:
                 warning = note or f"{Path(path).name} does not match these cameras."
-        elif self.seq is not None and self.seq.n_cameras < 3:
-            warning = (f"This folder holds {self.seq.n_cameras} camera(s): comparing "
-                       f"with the other cameras needs 3 or more.")
         self.calib_details = "\n".join(t for t in (warning, info) if t)
         if hasattr(self, "calib_label"):
             self.calib_label.configure(text=name if len(name) <= 22 else name[:20] + "…")
@@ -2464,6 +2461,19 @@ class PoseCorrectionApp:
         if path:
             self.load_calibration(path)
             self.redraw_all()
+
+    def on_flag_cameras(self):
+        """The camera check needs a calibration and at least 3 cameras."""
+        if self.flag_cameras.get() and (
+                self.cameras is None
+                or self.seq is None
+                or self.seq.n_cameras < 3):
+            self.flag_cameras.set(False)
+            messagebox.showinfo(
+                "Not enough cameras",
+                "Requires a Pose2Sim project with a calibration folder")
+            return
+        self.redraw_all()
 
     # ------------------------------------------------------------------
     # Units: the checks work in % of the person's height, the panel in cm
@@ -2611,10 +2621,7 @@ class PoseCorrectionApp:
         if self.seq.n_cameras < 3:
             messagebox.showinfo(
                 "Not enough cameras",
-                f"This folder holds {self.seq.n_cameras} camera(s). Placing a "
-                f"point where the other cameras see it needs 3 cameras or more: "
-                f"open the folder that holds one folder per camera (pose, "
-                f"pose-sync or pose-associated).")
+                "Requires a Pose2Sim project with a calibration folder")
             return
         if self.cameras is None:
             messagebox.showinfo(
@@ -2825,6 +2832,8 @@ class PoseCorrectionApp:
             span = f"f{self.frame_number(frame):04d}"
             if last > frame:
                 span += f"–{self.frame_number(last):04d}"
+            else:
+                span += " " * 10
             self.problem_list.insert("end", f" {span}   {self.seq.cam_names[cam]}   {self.names[kp]}   {detail}")
         if len(self.shown) > self.MAX_LISTED:
             self.problem_list.insert(
