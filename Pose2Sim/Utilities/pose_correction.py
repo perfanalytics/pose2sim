@@ -67,14 +67,13 @@ __status__ = "Development"
 
 ## FUNCTIONS
 def main():
-    parser = argparse.ArgumentParser(
-        description='Manually correct 2D keypoints before triangulation.')
+    parser = argparse.ArgumentParser(description='Manually correct 2D keypoints before triangulation.')
+    parser.add_argument('-p', '--pose2sim_folder', required=False,
+                        help='Pose2Sim trial folder. The most processed keypoint folder is '
+                             'opened (pose-associated, then pose-sync, then pose).')
     parser.add_argument('-i', '--pose_folder', required=False,
-                        help='pose, pose-sync, or pose-associated folder to open. '
-                             'If not specified, a folder chooser is displayed')
-    args = vars(parser.parse_args())
-
-    pose_correction_func(args)
+                        help='pose, pose-sync, or pose-associated folder to open directly.')
+    pose_correction_func(vars(parser.parse_args()))
 
 
 # ===========================================================================
@@ -966,7 +965,7 @@ class PoseCorrectionApp:
     DEFAULT_SORT = "Most suspect"
     MAX_LISTED = 2000            # rows shown in the suspect list
 
-    def __init__(self, root, pose_dir=None):
+    def __init__(self, root, pose_dir=None, project_dir=None):
         self.root = root
         self.root.title("Pose2Sim Keypoint Correction Tool")
 
@@ -1019,6 +1018,16 @@ class PoseCorrectionApp:
         self.build_ui()
         if pose_dir:
             self.load_folder(pose_dir)
+        elif project_dir:
+            self.root.after(100, lambda: self.open_project_path(project_dir))
+
+    def open_project_path(self, path):
+        path = Path(path)
+        if path.is_dir() and path.name in POSE_ORDER:
+            self.load_folder(path)
+        else:
+            self.open_found(path)     # picker if several trials, message if none
+
 
     # ==================================================================
     # UI
@@ -3074,15 +3083,13 @@ def pose_correction_func(*args):
         OR pose_correction -i <pose_folder>
     '''
 
-    if not args:
-        pose_folder = None                       # invoked with no argument
-    elif isinstance(args[0], dict):
-        pose_folder = args[0].get('pose_folder')  # invoked with argparse
-    else:
-        pose_folder = args[0]                    # invoked as a function
-
+    pose_folder = project = None
+    if args and isinstance(args[0], dict):
+        pose_folder, project = args[0].get('pose_folder'), args[0].get('pose2sim_folder')
+    elif args:
+        pose_folder = args[0]
     root = tk.Tk()
-    app = PoseCorrectionApp(root, pose_folder)
+    app = PoseCorrectionApp(root, pose_folder, project)
     
     favicon_path = Path(__file__).resolve().parents[2] / "Content" / "website" / "Pose2Sim_favicon.ico"
     icon = ImageTk.PhotoImage(Image.open(favicon_path))
