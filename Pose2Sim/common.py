@@ -45,7 +45,7 @@ warnings.filterwarnings("ignore", category=UserWarning, module="c3d")
 
 ## AUTHORSHIP INFORMATION
 __author__ = "David Pagnon"
-__copyright__ = "Copyright 2021, Maya-Mocap"
+__copyright__ = "Copyright 2021, Pose2Sim"
 __credits__ = ["David Pagnon"]
 __license__ = "BSD 3-Clause License"
 __version__ = version('pose2sim')
