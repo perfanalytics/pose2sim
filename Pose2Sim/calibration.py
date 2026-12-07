@@ -10,7 +10,7 @@
 Use this module to calibrate your cameras and save results to a .toml file.
 
 Several ways to do it:
-- Convert existing calibration files from Qualisys, Optitrack, Vicon, EasyMocap, bioCV, or OpenCap
+- Convert existing calibration files from Qualisys, Optitrack, Vicon, NOKOV, EasyMocap, bioCV, or OpenCap
 - Calibrate from scratch
   - Intrinsics: Use a checkerboard or a charucoboard
       Optional for scene calibration. Otherwise estimated assuming 
@@ -330,6 +330,117 @@ def read_vicon(vicon_path):
     # Camera by natural order of their names
     sorted_cams = sorted(zip(C, S, D, K, R, T), key=natural_sort_key)
     C, S, D, K, R, T = zip(*sorted_cams)
+
+    return ret, C, S, D, K, R, T
+
+
+def read_nokov_text(cal_path):
+    '''
+    Read a plain-text export or an encrypted XINGYING calibration.
+    '''
+
+    data = Path(cal_path).read_bytes()
+    try:
+        text = data.decode('utf-8-sig').rstrip('\0')
+    except UnicodeDecodeError:
+        text = ''
+    if any(line.strip() in ('[Camera]', '[InExKK]') for line in text.splitlines()):
+        return text
+
+    if not data or len(data) % 16:
+        raise ValueError('Expected NOKOV calibration text or a complete encrypted .cal file.')
+    try:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    except ImportError as exc:
+        raise ImportError("Install 'cryptography' to read encrypted NOKOV .cal files.") from exc
+
+    # XINGYING uses the AES-256-CBC test vector from NIST SP 800-38A.
+    key = bytes.fromhex('603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4')
+    iv = bytes(range(16))
+    decoder = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
+
+    cal_text = (decoder.update(data) + decoder.finalize()).rstrip(b'\0').decode('utf-8-sig')
+
+    return cal_text
+
+
+def calib_nokov_fun(file_to_convert_path, binning_factor=1):
+    '''
+    Read a NOKOV XINGYING .cal / plain-text export
+    (a file path, or the already decoded text).
+    Returns 7 lists of size N (N = number of cameras),
+    in the same format as read_vicon.
+
+    OUTPUTS:
+    - ret: residual reprojection error (from [Calibration2DRes]): list of floats
+    - C: camera name: list of strings
+    - S: image size: list of [width, height] floats
+    - D: distortion: list of 4-element arrays [k1, k2, p1, p2]
+    - K: intrinsic parameters: list of 3x3 arrays of floats
+    - R: extrinsic rotation (world-to-camera, Rodrigues vector): list of 3-element arrays of floats
+    - T: extrinsic translation (world-to-camera, meters): list of 3-element arrays of floats
+    '''
+
+    from scipy.spatial.transform import Rotation
+    if isinstance(file_to_convert_path, Path) or ('[Camera]' not in str(file_to_convert_path) and '[InExKK]' not in str(file_to_convert_path)):
+        text = read_nokov_text(file_to_convert_path)
+    else:
+        text = str(file_to_convert_path)
+
+    sections = {}
+    section = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith('['):
+            section = line[1:-1] if line.endswith(']') else None
+            if section in ('Camera', 'Width', 'Height', 'InExKK', 'Calibration2DRes'):
+                if section in sections:
+                    raise ValueError(f'Duplicate NOKOV section [{section}].')
+                sections[section] = []
+        elif section in sections and line and not line.startswith(('#', ';')):
+            sections[section].append(line)
+
+    rows = sections.get('InExKK', [])
+    count = len(rows)
+    for entry in sections.get('Camera', []):
+        key, _, value = entry.partition('=')
+        if key.strip() == 'NumberOf' and int(value) != count:
+            raise ValueError('NOKOV camera count does not match the [InExKK] rows.')
+    sizes = []
+    for field in ('Width', 'Height'):
+        values = ','.join(sections.get(field, [])).rstrip(',').split(',')
+        if not count or len(values) != count:
+            raise ValueError(f'Expected one [{field}] value per NOKOV camera.')
+        sizes.append([float(v) for v in values])
+
+    res_values = ','.join(sections.get('Calibration2DRes', [])).rstrip(',').split(',')
+    if res_values and res_values[0] != '':
+        if len(res_values) != count:
+            raise ValueError('NOKOV [Calibration2DRes] count does not match the camera count.')
+        ret = [float(v) for v in res_values]
+    else:
+        ret = [0.0] * count
+
+    C, S, D, K, R, T = [], [], [], [], [], []
+    for i, (row, w, h) in enumerate(zip(rows, *sizes), 1):
+        params = [float(v) for v in row.rstrip(',').split(',')]
+        if len(params) not in (13, 14, 15) or not np.isfinite([*params, w, h]).all():
+            raise ValueError(f'Invalid [InExKK] parameters or image size for camera {i}.')
+        f, dx, dy, cx, cy = params[:5]
+        if min(f, dx, dy, w, h) <= 0:
+            raise ValueError(f'Invalid focal length, pixel pitch or image size for camera {i}.')
+        # NOKOV stores the camera center in mm and Euler angles in degrees.
+        rotation = Rotation.from_euler('XYZ', -np.array(params[8:11]), degrees=True)
+        translation = -rotation.apply(params[5:8]) / 1000
+        # Convert distortion from sensor-plane mm to normalized image coordinates.
+        k1, k2, p1, p2 = (params[11:] + [0., 0.])[:4]
+
+        C.append(f'cam_{i}')
+        S.append([w, h])
+        D.append(np.array([k1*f**2, k2*f**4, p1*f, p2*f]))
+        K.append(np.array([[f/dx, 0., cx], [0., f/dy, cy], [0., 0., 1.]]))
+        R.append(rotation.as_rotvec())
+        T.append(translation)
 
     return ret, C, S, D, K, R, T
 
@@ -1896,7 +2007,7 @@ def recap_calibrate(ret, calib_path, calib_full_type):
         if cam != 'metadata':
             f_px = calib[cam]['matrix'][0][0]
             Dm = euclidean_distance(calib[cam]['translation'], [0,0,0])
-            if calib_full_type in ['convert_qualisys', 'convert_vicon','convert_opencap', 'convert_biocv']:
+            if calib_full_type in ['convert_qualisys', 'convert_vicon','convert_opencap', 'convert_biocv', 'convert_nokov']:
                 ret_m.append( np.around(ret[c], decimals=3) )
                 ret_px.append( np.around(ret[c] / (Dm*1000) * f_px, decimals=3) )
             elif calib_full_type=='calculate':
@@ -1938,6 +2049,10 @@ def calibrate_cams_all(config_dict):
                 binning_factor = 1
             elif convert_filetype=='vicon':
                 convert_ext = '.xcp'
+                file_to_convert_path = next(Path(calib_dir).glob(f'*{convert_ext}'))
+                binning_factor = 1
+            elif convert_filetype=='nokov':
+                convert_ext = '.cal'
                 file_to_convert_path = next(Path(calib_dir).glob(f'*{convert_ext}'))
                 binning_factor = 1
             elif convert_filetype=='opencap': # all files with .pickle extension
@@ -1989,6 +2104,7 @@ def calibrate_cams_all(config_dict):
         'convert_qualisys': calib_qca_fun,
         'convert_optitrack': calib_optitrack_fun,
         'convert_vicon': calib_vicon_fun,
+        'convert_nokov': calib_nokov_fun,
         'convert_opencap': calib_opencap_fun,
         'convert_easymocap': calib_easymocap_fun,
         'convert_biocv': calib_biocv_fun,

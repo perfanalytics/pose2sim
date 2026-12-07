@@ -220,7 +220,7 @@ def main():
     Can be called from command line or as a console script.
     '''
 
-    suite = unittest.TestLoader().loadTestsFromTestCase(TestWorkflow)
+    suite = unittest.TestLoader().loadTestsFromModule(sys.modules[__name__])
     runner = unittest.TextTestRunner(verbosity=2, stream=sys.stdout, buffer=False)
     result = runner.run(suite)
     sys.exit(not result.wasSuccessful())

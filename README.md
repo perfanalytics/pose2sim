@@ -832,6 +832,10 @@ If you already have a calibration file, set `calibration_type` type to `convert`
   - Calculate intrinsics with a board (see next section).
   - Use their C++ API [to retrieve extrinsic properties](https://docs.optitrack.com/developer-tools/motive-api/motive-api-function-reference#tt_cameraxlocation). Translation can be copied as is in your `Calib.toml` file, but TT_CameraOrientationMatrix first needs to be [converted to a Rodrigues vector](https://docs.opencv.org/3.4/d9/d0c/group__calib3d.html#ga61585db663d9da06b68e70cfbf6a1eac) with OpenCV. See instructions [here](https://github.com/perfanalytics/pose2sim/issues/28).
   - Use the `Calib.toml` file as is and do not run Pose2Sim.calibration()
+- **From [Nokov Xingying](https://en.nokov.com/products/motion-capture-software/xingying.html):**
+  - Copy your `.cal` Nokov calibration file to the Pose2Sim `Calibration` folder.
+  - Run `pip install "pose2sim[nokov]"`
+  - set `convert_from` to 'nokov' in your [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file. 
 - **From [Vicon](http://www.vicon.com/Software/Nexus):**  
   - Copy your `.xcp` Vicon calibration file to the Pose2Sim `Calibration` folder.
   - set `convert_from` to 'vicon' in your [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file. No other setting is needed.
@@ -1365,7 +1369,7 @@ Take heart, calibration is not that complicated once you get the hang of it!
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `convert.convert_from` | `'qualisys'` | Source format: `'caliscope'`, `'qualisys'`, `'optitrack'`, `'vicon'`, `'opencap'`, `'easymocap'`, `'biocv'`, `'anipose'`, or `'freemocap'`. |
+| `convert.convert_from` | `'qualisys'` | Source format: `'nokov'`, `'caliscope'`, `'qualisys'`, `'optitrack'`, `'vicon'`, `'opencap'`, `'easymocap'`, `'biocv'`, `'anipose'`, or `'freemocap'`. |
 | `binning_factor` *(qualisys only)* | `1` | Usually `1`; set to `2` when filming at 540p with Qualisys. |
 
 **[calibration.calculate]**
@@ -1698,6 +1702,11 @@ Converts EasyMocap intrinsic and extrinsic .yml calibration files to an OpenCV .
 - [calib_from_checkerboard.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/calib_from_checkerboard.py)
 Calibrates cameras with images or a video of a checkerboard, saves calibration in a Pose2Sim .toml calibration file.
 You should probably use Pose2Sim.calibration() instead, which is much easier and better.
+
+- [calib_nokov_to_toml.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/calib_nokov_to_toml.py) 
+Converts a Nokov XingYing .cal calibration file to the Pose2Sim .toml calibration file.
+First run `pip install "pose2sim[nokov]"`.
+Add `--opencv`, `--easymocap`, or `--text` for `Calib.yaml`, the `intri.yml` and `extri.yml` pair, or decoded `setup.txt`. 
 
 - [calib_qca_to_toml.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/calib_qca_to_toml.py)
 Converts a Qualisys .qca.txt calibration file to the Pose2Sim .toml calibration file (similar to what is used in [AniPose](https://anipose.readthedocs.io/en/latest/)).
