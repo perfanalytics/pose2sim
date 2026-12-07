@@ -1425,8 +1425,7 @@ class PoseCorrectionApp:
         self.refresh_corrections()
 
     def set_model(self):
-        """Names, lines and sides of the points, from the pose model, the TRC
-        names, or the number of points.
+        """Names, lines and sides of the points, from the pose model or the number of points.
         """
         seq = self.seq
         _path, config = project_config(seq.root)
@@ -1435,8 +1434,8 @@ class PoseCorrectionApp:
         counts = {"HALPE_26": 26, "COCO_17": 17, "BODY_25": 25, "COCO_133": 133,
                   "HAND_21": 21, "FACE_106": 106, "ANIMAL2D_17": 17}
         model = configured
+        names = None
         if model in counts and counts[model] != seq.n_keypoints:
-            names = None
             model = ""                  # the files were not written by that model
         if not model:
             model = MODEL_BY_COUNT.get(seq.n_keypoints, "")
