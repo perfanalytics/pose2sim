@@ -28,9 +28,7 @@ import shutil
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-
 import numpy as np
-
 try:
     import cv2
     OPENCV_AVAILABLE = True
@@ -38,20 +36,14 @@ except ImportError:
     OPENCV_AVAILABLE = False
     print("Warning: OpenCV not available. Video frames will not be shown. "
           "Install with: pip install opencv-python")
-
 try:
-    from Pose2Sim.Utilities import pose_checks
+    from Pose2Sim.Utilities import pose_correction_checks
 except ImportError:                      # run from its own folder
-    import pose_checks
-
-try:                                     # (i) tooltips, optional
-    from Pose2Sim.Utilities import correction_tips as tips
+    import Pose2Sim.Utilities.pose_correction_checks as pose_correction_checks
+try:
+    import Pose2Sim.Utilities.pose_correction_tips as tips
 except ImportError:
-    try:
-        import correction_tips as tips
-    except ImportError:
-        tips = None
-
+    tips = None
 try:
     from PIL import Image, ImageTk
     PIL_AVAILABLE = True
@@ -288,7 +280,7 @@ def skeleton_for(n_keypoints, model=None, names=None, config=None):
     names = tuple(names)
     if table_links and tuple(names[:len(table_names)]) == tuple(table_names):
         links = table_links
-    elif table_links:                       # the same model, other order (TRC)
+    elif table_links:
         where = {n: i for i, n in enumerate(names)}
         links = tuple((where[table_names[a]], where[table_names[b]])
                       for a, b in table_links
@@ -310,7 +302,7 @@ def project_config(folder):
             path = base / name
             if path.is_file():
                 try:
-                    return path, pose_checks._read_toml(path)
+                    return path, pose_correction_checks._read_toml(path)
                 except Exception:
                     try:
                         text = path.read_text(encoding="utf-8", errors="replace")
@@ -381,10 +373,8 @@ def find_pose_folders(root):
         key = str(d.parent)
         if key not in best or POSE_ORDER.index(d.name) < POSE_ORDER.index(best[key].name):
             best[key] = d
-    # Sports2D results: the folders holding its pixel TRC files
-    sports2d = sorted({f.parent for f in root.rglob("*.trc")
-                       if TRC_PERSON_RE.search(f.name) and "-backup" not in str(f.parent)})
-    return list(best.values()) + sports2d
+
+    return list(best.values())
 
 
 def read_people(path):
@@ -468,12 +458,29 @@ def video_offset(cam_dir, original_dir):
     return None
 
 
+def ensure_visible(self, view, p, margin=0.1):
+    """Pan the view by the least amount that keeps point p on screen."""
+    c = view["canvas"]
+    w, h = c.winfo_width(), c.winfo_height()
+    if w < 4 or h < 4:
+        return
+    sx, sy = self.to_screen(view, *p)
+    lo_x, hi_x = margin * w, (1 - margin) * w
+    lo_y, hi_y = margin * h, (1 - margin) * h
+    if sx < lo_x:
+        view["ox"] += lo_x - sx
+    elif sx > hi_x:
+        view["ox"] += hi_x - sx
+    if sy < lo_y:
+        view["oy"] += lo_y - sy
+    elif sy > hi_y:
+        view["oy"] += hi_y - sy
+
+
 class Sequence:
     """Every camera of one recording, for one person, in memory, on ONE
     timeline of frame numbers.
     """
-
-    kind = "json"
 
     def __init__(self, pose_dir, person=0):
         self.root = Path(pose_dir)
@@ -648,7 +655,7 @@ class Sequence:
             if all(len(p) <= 1 for p in people):
                 choice = [0 if len(p) else -1 for p in people]
             else:
-                choice = pose_checks.associate_person(people, cameras, threshold, previous)
+                choice = pose_correction_checks.associate_person(people, cameras, threshold, previous)
                 if max(choice) < 0:                      # nothing consistent
                     choice = [0 if len(p) else -1 for p in people]
             previous = choice
@@ -707,7 +714,7 @@ class Sequence:
         for c in cams:
             a, b = self.data[c], self.original[c]
             moved = np.linalg.norm(a[..., :2] - b[..., :2], axis=-1) > 0.5
-            presence = pose_checks.present(a) != pose_checks.present(b)
+            presence = pose_correction_checks.present(a) != pose_correction_checks.present(b)
             out.append(moved | presence)
         return out if cam is None else out[0]
 
@@ -745,8 +752,8 @@ class Sequence:
             return "same"
         mine = self.data[cam][frame, kp].copy()
         theirs = other.data[cam][frame, kp].copy()
-        if not (pose_checks.present(mine[None, None])[0, 0]
-                or pose_checks.present(theirs[None, None])[0, 0]):
+        if not (pose_correction_checks.present(mine[None, None])[0, 0]
+                or pose_correction_checks.present(theirs[None, None])[0, 0]):
             return "nothing"
         # one Undo puts both people back
         self.undo_stack.append((cam, frame, kp, mine, (other, theirs)))
@@ -901,235 +908,6 @@ def find_video(pose_dir, cam_name):
                 if cam_name.lower() in cand.stem.lower():
                     return cand
     return None
-
-
-# ===========================================================================
-# Sports2D: the pixel coordinates of each person, in a TRC file
-# ===========================================================================
-TRC_PERSON_RE = re.compile(r"_px_person(\d+)\.trc$", re.IGNORECASE)
-TRC_PRESENT = 0.99      # TRC files hold no confidence: a detected point gets this
-
-
-def trc_files(folder):
-    """Sports2D's pixel TRC files, one per person, in person order."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        return []
-    found = [f for f in folder.glob("*.trc") if TRC_PERSON_RE.search(f.name)]
-    if not found:                       # a single file, as load_trc_px expects
-        found = [f for f in folder.glob("*_px.trc")]
-
-    def key(f):
-        m = TRC_PERSON_RE.search(f.name)
-        return (int(m.group(1)) if m else 0, f.name)
-
-    return sorted(found, key=key)
-
-
-def _number_or_nan(text):
-    try:
-        return float(text)
-    except ValueError:
-        return np.nan
-
-
-def read_trc_px(path):
-    """Read a Sports2D pixel TRC file: header, data cells, marker names, frame
-    rate and (x, y).
-    """
-    with open(path, "r", encoding="utf-8", errors="replace") as fh:
-        lines = fh.read().splitlines()
-    if len(lines) < 5:
-        raise ValueError(f"{Path(path).name} is not a TRC file.")
-    header = lines[:5]
-    names = [m.strip() for m in header[3].split("\t")[2::3] if m.strip()]
-    try:
-        fps = float(header[2].split("\t")[0])
-    except (ValueError, IndexError):
-        fps = 30.0
-    rows = [line.split("\t") for line in lines[5:] if line.strip()]
-    xy = np.full((len(rows), len(names), 2), np.nan)
-    times = np.full(len(rows), np.nan)
-    for r, cells in enumerate(rows):
-        times[r] = _number_or_nan(cells[1]) if len(cells) > 1 else np.nan
-        for m in range(len(names)):
-            c = 2 + 3 * m
-            if c + 1 < len(cells):
-                xy[r, m] = (_number_or_nan(cells[c]), _number_or_nan(cells[c + 1]))
-    return header, rows, names, fps, times, xy
-
-
-def _cell(value):
-    return f"{float(value):.6f}"
-
-
-class TrcSequence(Sequence):
-    """The keypoints of a Sports2D result, as a Sequence of one camera (one
-    person per TRC file).
-    """
-
-    kind = "trc"
-
-    def _load(self):
-        if self.root.is_file():
-            self.root = self.root.parent
-        files = trc_files(self.root)
-        if not files:
-            raise FileNotFoundError(
-                f"No Sports2D pixel TRC file in {self.root}.\n\n"
-                f"Expected files named <video>_Sports2D_px_person00.trc.")
-        self.trc_paths = files
-        if self.person >= len(files):
-            raise FileNotFoundError(f"There is no person {self.person + 1} in "
-                                    f"{self.root.name}.")
-        self.file = files[self.person]
-        header, rows, names, fps, times, xy = read_trc_px(self.file)
-        self.header, self.rows, self.fps = header, rows, fps
-        self.marker_names = tuple(names)
-        n = len(rows)
-        numbers = np.rint(times * fps)
-        if not np.all(np.isfinite(numbers)) or len(set(numbers.tolist())) != n:
-            numbers = np.arange(n)
-        self.numbers = [int(v) for v in numbers]
-        stem = re.sub(r"_Sports2D.*$", "", self.file.stem, flags=re.I)
-        stem = re.sub(r"_px(_person\d+)?$", "", stem, flags=re.I) or self.root.name
-        self.cam_dirs, self.cam_names = [self.root], [stem]
-        self.files = [[self.file] * n]
-        self.n_people = [np.ones(n, int)]
-        self.n_entries = [np.ones(n, int)]
-        self.dirty = [set()]
-        block = np.zeros((n, len(names), 3), np.float32)
-        ok = np.isfinite(xy).all(axis=2) & ~((xy[..., 0] == 0) & (xy[..., 1] == 0))
-        block[..., :2] = np.where(ok[..., None], xy, 0)
-        block[..., 2] = np.where(ok, TRC_PRESENT, 0)
-        self.loaded = block.copy()       # as read, to rewrite only what changed
-        self.data = [block]
-        self.n_keypoints = len(names)
-        self.n_frames = n
-        self.max_people = len(files)
-        self.video_offsets = [0]
-        self._load_original()
-
-    @property
-    def associated(self):
-        return False
-
-    @property
-    def backup_dir(self):
-        return self.root.with_name(self.root.name + "-backup")
-
-    @property
-    def has_backup(self):
-        return (self.backup_dir / self.file.name).is_file()
-
-    def cam_backup(self, cam):
-        return self.backup_dir
-
-    def _load_original(self):
-        self.original = [b.copy() for b in self.data]
-        if not self.has_backup:
-            return
-        try:
-            _h, rows, names, _fps, _t, xy = read_trc_px(self.backup_dir / self.file.name)
-        except Exception:
-            return
-        if len(rows) != self.n_frames or tuple(names) != self.marker_names:
-            return
-        ok = np.isfinite(xy).all(axis=2) & ~((xy[..., 0] == 0) & (xy[..., 1] == 0))
-        block = np.zeros_like(self.data[0])
-        block[..., :2] = np.where(ok[..., None], xy, 0)
-        block[..., 2] = np.where(ok, TRC_PRESENT, 0)
-        self.original = [block]
-
-    def usable(self):
-        return [np.ones(self.n_frames, bool)]
-
-    def create_backup(self):
-        dest = self.backup_dir
-        created = False
-        dest.mkdir(exist_ok=True)
-        for f in self.trc_paths:
-            if not (dest / f.name).exists():
-                shutil.copy2(f, dest / f.name)
-                created = True
-        return dest, created
-
-    def backup_count(self):
-        return len(list(self.backup_dir.glob("*.trc"))) if self.backup_dir.is_dir() else 0
-
-    def save(self):
-        """Write the corrected x and y into the TRC file of this person."""
-        if not self.unsaved:
-            return {"written": 0, "created_backup": False}
-        _, created = self.create_backup()
-        block, loaded = self.data[0], self.loaded
-        for t in sorted(self.dirty[0]):
-            cells = self.rows[t]
-            for m in range(self.n_keypoints):
-                if np.array_equal(block[t, m], loaded[t, m]):
-                    continue
-                c = 2 + 3 * m
-                while len(cells) <= c + 2:
-                    cells.append("")
-                if block[t, m, 2] > 0 or block[t, m, 0] != 0 or block[t, m, 1] != 0:
-                    cells[c], cells[c + 1] = _cell(block[t, m, 0]), _cell(block[t, m, 1])
-                else:
-                    cells[c], cells[c + 1] = "", ""
-            loaded[t] = block[t]
-        with open(self.file, "w", encoding="utf-8", newline="\n") as fh:
-            for line in self.header:
-                fh.write(line + "\n")
-            for cells in self.rows:
-                fh.write("\t".join(cells) + "\n")
-        written = len(self.dirty[0])
-        self.dirty[0].clear()
-        return {"written": written, "created_backup": created}
-
-    def reload_rows(self, rows=None):
-        """Read the file again (every row), for this person."""
-        header, rows_, names, fps, times, xy = read_trc_px(self.file)
-        self.header, self.rows = header, rows_
-        ok = np.isfinite(xy).all(axis=2) & ~((xy[..., 0] == 0) & (xy[..., 1] == 0))
-        block = self.data[0]
-        block[..., :2] = np.where(ok[..., None], xy, 0)
-        block[..., 2] = np.where(ok, TRC_PRESENT, 0)
-        self.loaded = block.copy()
-        self.dirty[0].clear()
-        self.carried.clear()
-
-    def restore_frame(self, frame):
-        return 0
-
-    def restore_all(self):
-        """Copy every TRC file of the backup back (every person)."""
-        if not self.has_backup:
-            return 0
-        restored = 0
-        for f in self.trc_paths:
-            if (self.backup_dir / f.name).is_file():
-                shutil.copy2(self.backup_dir / f.name, f)
-                restored += 1
-        self.undo_stack.clear()
-        self.carried.clear()
-        self.reload_rows()
-        return restored
-
-
-def is_trc_folder(path):
-    path = Path(path)
-    if path.is_file():
-        return path.suffix.lower() == ".trc"
-    return bool(trc_files(path)) and not has_keypoints(path)
-
-
-def open_sequence(path, person=0):
-    """The keypoints of one person: Pose2Sim JSON folders, or Sports2D pixel
-    TRC files.
-    """
-    path = Path(path)
-    if is_trc_folder(path):
-        return TrcSequence(path.parent if path.is_file() else path, person=person)
-    return Sequence(path, person=person)
 
 
 # ===========================================================================
@@ -1437,7 +1215,7 @@ class PoseCorrectionApp:
         self.correction_list.pack(fill="both", expand=True)
         self.correction_list.bind("<<ListboxSelect>>", self.on_correction_selected)
 
-    # (i) tooltips from correction_tips.py; without that module, no
+    # (i) tooltips from pose_correction_tips.py; without that module, no
     # explanations.
     def _tip(self, widget, key):
         if tips is not None:
@@ -1543,13 +1321,11 @@ class PoseCorrectionApp:
     # ==================================================================
     def choose_folder(self):
         path = filedialog.askdirectory(
-            title="Select the folder holding the camera subfolders, or a "
-                  "Sports2D results folder", initialdir=self.start_dir())
+            title="Select the folder holding the camera subfolders", initialdir=self.start_dir())
         if not path:
             return
         folder = Path(path)
-        if (has_keypoints(folder) or is_trc_folder(folder)
-                or any(has_keypoints(d) for d in folder.iterdir() if d.is_dir())):
+        if (has_keypoints(folder) or any(has_keypoints(d) for d in folder.iterdir() if d.is_dir())):
             self.load_folder(path)
         else:
             self.open_found(path)
@@ -1571,9 +1347,7 @@ class PoseCorrectionApp:
         found = find_pose_folders(path)
         if not found:
             messagebox.showinfo(
-                "Nothing to correct",
-                f"No keypoint folders (Pose2Sim) and no pixel TRC files "
-                f"(Sports2D) under\n{path}\n\nRun pose estimation first.")
+                f"Nothing to correct. No keypoint folders (Pose2Sim) under\n{path}\n\nRun pose estimation first.")
             return
         if len(found) == 1:
             self.load_folder(found[0])
@@ -1615,7 +1389,7 @@ class PoseCorrectionApp:
                 pose_dir = ahead[0]
 
         try:
-            seq = open_sequence(pose_dir)
+            seq = Sequence(pose_dir)
         except Exception as exc:
             messagebox.showerror("Could not read that folder", str(exc))
             return
@@ -1639,7 +1413,7 @@ class PoseCorrectionApp:
         self.update_swap_targets()
         self.slider.configure(to=max(seq.n_frames - 1, 0))
 
-        self.load_calibration(pose_checks.find_calibration(pose_dir))
+        self.load_calibration(pose_correction_checks.find_calibration(pose_dir))
         self.measure_heights()
         self.build_camera_views()
         self.show_frame(0)
@@ -1660,9 +1434,9 @@ class PoseCorrectionApp:
             if config else ""
         counts = {"HALPE_26": 26, "COCO_17": 17, "BODY_25": 25, "COCO_133": 133,
                   "HAND_21": 21, "FACE_106": 106, "ANIMAL2D_17": 17}
-        names = getattr(seq, "marker_names", None)
         model = configured
-        if names is None and model in counts and counts[model] != seq.n_keypoints:
+        if model in counts and counts[model] != seq.n_keypoints:
+            names = None
             model = ""                  # the files were not written by that model
         if not model:
             model = MODEL_BY_COUNT.get(seq.n_keypoints, "")
@@ -1671,8 +1445,8 @@ class PoseCorrectionApp:
         self.partners = lr_partners(self.names)
         self.model = model
         self.reference_cm = self.REFERENCE_CM.get(model, self.ASSUMED_HEIGHT_CM)
-        pose_checks.EXTENT = "largest" if model in self.REFERENCE_CM else "vertical"
-        pose_checks.HEIGHT_NAMES = list(self.names)
+        pose_correction_checks.EXTENT = "largest" if model in self.REFERENCE_CM else "vertical"
+        pose_correction_checks.HEIGHT_NAMES = list(self.names)
 
     @staticmethod
     def shadowing(pose_dir):
@@ -1795,27 +1569,15 @@ class PoseCorrectionApp:
         return float(p[0]), float(p[1])
 
     def follow_views(self, old, new):
-        """Follow the point: in each zoomed view, keep the selected point at
-        its place on screen.
-        """
+        """Zoomed views only pan when the selected point would leave the screen."""
         if not self.follow_point.get() or old == new:
             return
         for view in self.views:
             if not self.zoomed(view):
                 continue
             p = self.point_at(view, new)
-            if p is None:
-                continue
-            c = view["canvas"]
-            w, h = c.winfo_width(), c.winfo_height()
-            sx, sy = w / 2, h / 2
-            q = self.point_at(view, old)
-            if q is not None:
-                qx, qy = self.to_screen(view, *q)
-                if 0.1 * w <= qx <= 0.9 * w and 0.1 * h <= qy <= 0.9 * h:
-                    sx, sy = qx, qy
-            view["ox"] = sx - p[0] * view["scale"]
-            view["oy"] = sy - p[1] * view["scale"]
+            if p is not None:
+                self.ensure_visible(view, p)
 
     def on_resize(self, view):
         if view["fitted"]:
@@ -2144,7 +1906,7 @@ class PoseCorrectionApp:
         """The keypoints of one person, read once and kept with its edits."""
         if person not in self.sequences:
             try:
-                seq = open_sequence(self.pose_dir, person=person)
+                seq = Sequence(self.pose_dir, person=person)
                 seq.follow(self.sequences.get(0))
             except Exception as exc:
                 messagebox.showerror("Could not read that person", str(exc))
@@ -2557,7 +2319,7 @@ class PoseCorrectionApp:
             return
         threshold = float(self.conf_threshold.get())
         for cam in range(self.seq.n_cameras):
-            self.heights.append(pose_checks.body_height(self.seq.data[cam], threshold))
+            self.heights.append(pose_correction_checks.body_height(self.seq.data[cam], threshold))
 
     def load_calibration(self, path):
         """Read and pair the calibration; switch the camera check off if the
@@ -2567,7 +2329,7 @@ class PoseCorrectionApp:
         name, warning, info = "none", "", ""
         if path is not None and self.seq is not None and self.seq.n_cameras >= 3:
             try:
-                cameras, note = pose_checks.pair_cameras(path, self.seq.cam_names)
+                cameras, note = pose_correction_checks.pair_cameras(path, self.seq.cam_names)
             except Exception as exc:
                 cameras, note = None, ""
                 warning = f"Calibration unreadable: {exc}"
@@ -2578,8 +2340,6 @@ class PoseCorrectionApp:
                 warning, info = self.calibration_health(note)
             elif not warning:
                 warning = note or f"{Path(path).name} does not match these cameras."
-        elif self.seq is not None and self.seq.kind == "trc":
-            info = "Sports2D result: one camera, no comparison between cameras."
         elif self.seq is not None and self.seq.n_cameras < 3:
             warning = (f"This folder holds {self.seq.n_cameras} camera(s): comparing "
                        f"with the other cameras needs 3 or more.")
@@ -2646,7 +2406,7 @@ class PoseCorrectionApp:
             warn.append(f"Video frame not found for {', '.join(unknown)}: the image "
                          f"behind the points may be from another moment.")
         try:
-            report = pose_checks.calibration_report(
+            report = pose_correction_checks.calibration_report(
                 self.seq.data, self.cameras, self.seq.usable())
         except Exception as exc:
             warn.append(f"Could not measure the agreement: {exc}")
@@ -2660,7 +2420,7 @@ class PoseCorrectionApp:
             f"{self.seq.cam_names[r['camera']]} {self.to_cm(r['pct']):.0f} cm"
             for r in report if np.isfinite(r["pct"]))
         typical = float(np.median(values))
-        if typical > pose_checks.BAD_AGREEMENT:
+        if typical > pose_correction_checks.BAD_AGREEMENT:
             self.flag_cameras.set(False)
             warn.append(
                 f"The cameras disagree even on confident points (typically about "
@@ -2671,7 +2431,7 @@ class PoseCorrectionApp:
             worst = max(report, key=lambda r: r["pct"] if np.isfinite(r["pct"]) else -1)
             lines.append(f"Cameras agree within about {self.to_cm(typical):.0f} cm on "
                          f"confident points ({per_cam}).")
-            if worst["pct"] > max(pose_checks.BAD_AGREEMENT, 3 * typical):
+            if worst["pct"] > max(pose_correction_checks.BAD_AGREEMENT, 3 * typical):
                 warn.append(f"{self.seq.cam_names[worst['camera']]} disagrees much "
                             f"more than the others: its calibration may be off.")
         return "\n".join(warn), "\n".join(lines)
@@ -2679,7 +2439,7 @@ class PoseCorrectionApp:
     def choose_calibration(self):
         start = None
         if self.pose_dir is not None:
-            found = pose_checks.find_calibration(self.pose_dir)
+            found = pose_correction_checks.find_calibration(self.pose_dir)
             start = str(found.parent) if found else str(Path(self.pose_dir).parent)
         path = filedialog.askopenfilename(
             title="Select the calibration file (Calib_*.toml)", initialdir=start,
@@ -2723,12 +2483,12 @@ class PoseCorrectionApp:
         if self.seq is None or not 0 <= frame < self.seq.n_frames:
             return out
         block = self.seq.data[cam]
-        here, ok_here = block[frame], pose_checks.present(block[frame:frame + 1])[0]
+        here, ok_here = block[frame], pose_correction_checks.present(block[frame:frame + 1])[0]
         height = self.heights[cam][frame] if cam < len(self.heights) else np.nan
 
         if frame > 0 and np.isfinite(height) and height > 0:
             before = block[frame - 1]
-            ok = ok_here & pose_checks.present(block[frame - 1:frame])[0]
+            ok = ok_here & pose_correction_checks.present(block[frame - 1:frame])[0]
             dist = np.linalg.norm(here[:, :2] - before[:, :2], axis=1)
             out["jump"][ok] = 100.0 * dist[ok] / height
             if self.flag_jumps.get():
@@ -2736,7 +2496,7 @@ class PoseCorrectionApp:
 
         if self.cameras is not None:
             try:
-                px, pct, proposed = pose_checks.disagreement(
+                px, pct, proposed = pose_correction_checks.disagreement(
                     self.seq.data, self.cameras, cam,
                     float(self.conf_threshold.get()), frames=[frame],
                     usable=self.seq.usable())
@@ -2754,10 +2514,7 @@ class PoseCorrectionApp:
         checks = self.checks(cam, frame)
         threshold = float(self.conf_threshold.get())
         lines = [f"{self.names[i]}  ·  {view['name']}  ·  frame {self.frame_number(frame)}"]
-        if self.seq.kind == "trc":
-            lines.append("Placed by hand." if point[2] >= 0.999 else
-                         "Sports2D position (TRC files hold no confidence).")
-        elif point[2] >= 0.999:
+        if point[2] >= 0.999:
             lines.append("Placed by hand (confidence 1.00).")
         elif point[2] < threshold:
             lines.append(f"Confidence {point[2]:.2f}: below your limit of {threshold:.2f}. "
@@ -2772,9 +2529,7 @@ class PoseCorrectionApp:
             lines.append(f"Moved about {self.to_cm(jump):.0f} cm since frame "
                          f"{self.frame_number(frame - 1)} (limit "
                          f"{self.to_cm(limit):.0f} cm): {verdict}.")
-        if self.seq.kind == "trc":
-            pass                        # one camera: nothing to compare with
-        elif self.seq.n_cameras < 3:
+        if self.seq.n_cameras < 3:
             lines.append(f"Other cameras: this folder holds {self.seq.n_cameras} "
                          f"camera(s), so not compared.")
         elif self.cameras is None:
@@ -2803,7 +2558,7 @@ class PoseCorrectionApp:
             o = self.seq.original[cam][frame, i]
             if o[2] > 0 or o[0] != 0 or o[1] != 0:
                 d = float(np.hypot(*(self.seq.data[cam][frame, i, :2] - o[:2])))
-                was = "" if self.seq.kind == "trc" else f" (confidence was {o[2]:.2f})"
+                was = f" (confidence was {o[2]:.2f})"
                 lines.append(f"Corrected: {d:.0f} px from the original position{was}.")
             else:
                 lines.append("Added: this point was not detected originally.")
@@ -2835,13 +2590,6 @@ class PoseCorrectionApp:
     def place_proposed(self):
         """Move the selected point to where the other cameras see it."""
         if self.seq is None:
-            return
-        if self.seq.kind == "trc":
-            messagebox.showinfo(
-                "One camera",
-                "A Sports2D result comes from one camera: there are no other "
-                "cameras to compare with. Drag the point, or use the trajectory "
-                "plot under the images.")
             return
         if self.seq.n_cameras < 3:
             messagebox.showinfo(
@@ -2973,11 +2721,11 @@ class PoseCorrectionApp:
         self.measure_heights()
         for cam in range(self.seq.n_cameras):
             block = self.seq.data[cam]
-            jump_pct = pose_checks.jumps(block, threshold)
+            jump_pct = pose_correction_checks.jumps(block, threshold)
             cam_pct = None
             if self.cameras is not None and self.flag_cameras.get():
                 try:
-                    cam_pct = pose_checks.disagreement(
+                    cam_pct = pose_correction_checks.disagreement(
                         self.seq.data, self.cameras, cam, threshold,
                         usable=self.seq.usable())[1]
                 except Exception:
@@ -2992,7 +2740,7 @@ class PoseCorrectionApp:
                     continue
 
                 low = (np.flatnonzero(column & (conf[:, kp] < threshold))
-                       if self.flag_low_conf.get() and self.seq.kind != "trc" else [])
+                       if self.flag_low_conf.get() else [])
                 for first, last in contiguous(low):
                     self.problems.append(
                         (cam, kp, int(first),
@@ -3099,10 +2847,8 @@ class PoseCorrectionApp:
         # zoom the offending camera onto the point
         view = self.views[cam]
         point = self.seq.point(cam, frame, kp)
-        if point[2] > 0:
-            view["scale"] = 3.0
-            view["ox"] = view["canvas"].winfo_width() / 2 - point[0] * 3.0
-            view["oy"] = view["canvas"].winfo_height() / 2 - point[1] * 3.0
+        if point[2] > 0 and self.zoomed(view):
+            self.ensure_visible(view, (float(point[0]), float(point[1])))
             self.redraw(view)
 
     # ==================================================================
@@ -3119,16 +2865,7 @@ class PoseCorrectionApp:
         if self.seq is None or not total:
             self.status_text.set("Nothing to save.")
             return
-        if not self.seq.has_backup and self.seq.kind == "trc":
-            if not messagebox.askyesno(
-                    "Save all corrections",
-                    f"{total} frame(s) changed.\n\n"
-                    f"The TRC files of '{self.seq.root.name}' will first be copied "
-                    f"to '{self.seq.backup_dir.name}', untouched. That copy is kept "
-                    f"and never overwritten.\n\nYour corrections then go into the "
-                    f"TRC file of each person.\n\nSave?"):
-                return
-        elif not self.seq.has_backup:
+        if not self.seq.has_backup:
             if not messagebox.askyesno(
                     "Save all corrections",
                     f"{total} frame(s) changed.\n\n"
@@ -3151,13 +2888,6 @@ class PoseCorrectionApp:
         self.redraw_all()
         self.refresh_corrections()
         note = f" Originals kept in {self.seq.backup_dir.name}." if created else ""
-        if self.seq.kind == "trc":
-            self.status_text.set(
-                f"Saved: {written} frame(s) into the TRC files of "
-                f"{self.seq.root.name}.{note} For Sports2D to use a corrected "
-                f"file, set load_trc_px to it in Advanced Settings, then launch "
-                f"Sports2D again.")
-            return
         self.status_text.set(
             f"Saved: {written} file write(s) into {self.seq.root.name}.{note}")
 
@@ -3211,8 +2941,6 @@ class PoseCorrectionApp:
                 "pose-associated": "synchronised, people matched across cameras"}
         name = self.seq.root.name
         what = kind.get(name, "")
-        if self.seq.kind == "trc":
-            what = "Sports2D, pixel coordinates"
         return f"{self.seq.root}  ({what})" if what else str(self.seq.root)
 
     def toggle_original(self):
@@ -3356,6 +3084,10 @@ def pose_correction_func(*args):
 
     root = tk.Tk()
     app = PoseCorrectionApp(root, pose_folder)
+    
+    favicon_path = Path(__file__).resolve().parents[2] / "Content" / "website" / "Pose2Sim_favicon.ico"
+    icon = ImageTk.PhotoImage(Image.open(favicon_path))
+    root.iconphoto(False, icon)
     root.geometry("1500x900")
     root.minsize(1100, 700)
     root.protocol("WM_DELETE_WINDOW", app.on_close)

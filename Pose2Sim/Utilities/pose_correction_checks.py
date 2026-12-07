@@ -68,7 +68,6 @@ def _number(text):
 
 class Camera:
     """One camera of the calibration: K, distortion, R, T, and P = K [R|T]."""
-
     def __init__(self, key, section):
         self.key = key
         self.name = str(section.get("name") or key)
