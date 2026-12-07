@@ -457,25 +457,6 @@ def video_offset(cam_dir, original_dir):
     return None
 
 
-def ensure_visible(self, view, p, margin=0.1):
-    """Pan the view by the least amount that keeps point p on screen."""
-    c = view["canvas"]
-    w, h = c.winfo_width(), c.winfo_height()
-    if w < 4 or h < 4:
-        return
-    sx, sy = self.to_screen(view, *p)
-    lo_x, hi_x = margin * w, (1 - margin) * w
-    lo_y, hi_y = margin * h, (1 - margin) * h
-    if sx < lo_x:
-        view["ox"] += lo_x - sx
-    elif sx > hi_x:
-        view["ox"] += hi_x - sx
-    if sy < lo_y:
-        view["oy"] += lo_y - sy
-    elif sy > hi_y:
-        view["oy"] += hi_y - sy
-
-
 class Sequence:
     """Every camera of one recording, for one person, in memory, on ONE
     timeline of frame numbers.
@@ -1578,6 +1559,24 @@ class PoseCorrectionApp:
             return False
         return view["scale"] > 1.05 * min(w / view["img_w"], h / view["img_h"])
 
+    def ensure_visible(self, view, p, margin=0.1):
+        """Pan the view by the least amount that keeps point p on screen."""
+        c = view["canvas"]
+        w, h = c.winfo_width(), c.winfo_height()
+        if w < 4 or h < 4:
+            return
+        sx, sy = self.to_screen(view, *p)
+        lo_x, hi_x = margin * w, (1 - margin) * w
+        lo_y, hi_y = margin * h, (1 - margin) * h
+        if sx < lo_x:
+            view["ox"] += lo_x - sx
+        elif sx > hi_x:
+            view["ox"] += hi_x - sx
+        if sy < lo_y:
+            view["oy"] += lo_y - sy
+        elif sy > hi_y:
+            view["oy"] += hi_y - sy
+
     def point_at(self, view, t):
         """The selected point in this view at row t, or None when missing."""
         if self.seq is None or not 0 <= t < self.seq.n_frames:
@@ -2419,8 +2418,7 @@ class PoseCorrectionApp:
                          "frames where a camera sees several people are left out "
                          "of the camera check. After person association "
                          "(pose-associated) every frame can be checked.")
-        unknown = [n for n, o in zip(self.seq.cam_names, self.seq.video_offsets)
-                   if o is None]
+        unknown = [n for n, o in zip(self.seq.cam_names, self.seq.video_offsets) if o is None]
         if unknown:
             warn.append(f"Video frame not found for {', '.join(unknown)}: the image "
                          f"behind the points may be from another moment.")
@@ -2823,10 +2821,11 @@ class PoseCorrectionApp:
             else:
                 hidden += 1
         for index, frame in self.shown[:self.MAX_LISTED]:
-            cam, kp, _first, detail = self.problems[index][:4]
-            self.problem_list.insert(
-                "end", f" f{self.frame_number(frame):04d}   {self.seq.cam_names[cam]}   "
-                       f"{self.names[kp]}   {detail}")
+            cam, kp, _first, detail, _ratio, last = self.problems[index]
+            span = f"f{self.frame_number(frame):04d}"
+            if last > frame:
+                span += f"–{self.frame_number(last):04d}"
+            self.problem_list.insert("end", f" {span}   {self.seq.cam_names[cam]}   {self.names[kp]}   {detail}")
         if len(self.shown) > self.MAX_LISTED:
             self.problem_list.insert(
                 "end", f"  ... {len(self.shown) - self.MAX_LISTED} more, raise the "
@@ -3072,12 +3071,12 @@ class PoseCorrectionApp:
         self.root.destroy()
 
 
-def contiguous(indices):
-    """Runs of consecutive indices as (first, last) pairs."""
+def contiguous(indices, gap=0):
+    """Runs of indices as (first, last); runs separated by <= gap frames merge."""
     indices = np.asarray(indices)
     if not len(indices):
         return []
-    breaks = np.flatnonzero(np.diff(indices) > 1)
+    breaks = np.flatnonzero(np.diff(indices) > gap + 1)
     starts = np.concatenate([[indices[0]], indices[breaks + 1]])
     ends = np.concatenate([indices[breaks], [indices[-1]]])
     return list(zip(starts.tolist(), ends.tolist()))
