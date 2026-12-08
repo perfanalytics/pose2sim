@@ -899,7 +899,7 @@ class PoseCorrectionApp:
     HIT_RADIUS = 14              # px within which a click grabs a point
     FRAME_CACHE = 40             # decoded video frames kept per camera
 
-    DEFAULT_CONF_THRESHOLD = 0.3
+    DEFAULT_CONF_THRESHOLD = 0.4
     LOW_CONF_RING = 6            # extra radius of the red ring on bad points
 
     COLOUR_LEFT = "#3b82f6"
@@ -925,8 +925,8 @@ class PoseCorrectionApp:
     REFERENCE_CM = {"HAND_21": 18.0, "FACE_106": 18.0}
     # Default limits, editable in the panel.
     DEFAULT_JUMP_LIMIT = 15.0    # cm, in one frame
-    DEFAULT_CAMERA_LIMIT = 10.0  # cm between the point and where the other cameras see it
-    DEFAULT_FEET_LIMIT = 6.0     # the same, for ankles, heels and toes
+    DEFAULT_CAMERA_LIMIT = 15.0  # cm between the point and where the other cameras see it
+    DEFAULT_FEET_LIMIT = 15.0     # the same, for ankles, heels and toes
     FEET_WORDS = ("Ankle", "Heel", "BigToe", "SmallToe")
     # Weight: frames on each side moved with an edit (0: this frame only).
     DEFAULT_WEIGHT = 0
@@ -2867,6 +2867,12 @@ class PoseCorrectionApp:
             return
         index, frame = self.shown[row]
         cam, kp = self.problems[index][:2]
+        last = self.problems[index][5]
+        # go to the central frame of the run, among those not yet corrected
+        changed = self.seq.changed(cam)[:, kp]
+        left = [t for t in range(frame, last + 1) if not changed[t]]
+        if left:
+            frame = left[len(left) // 2]
         self.active_cam = cam
         self.select_keypoint(kp)
         self.show_frame(frame)
