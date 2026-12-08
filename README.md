@@ -96,10 +96,10 @@ https://github.com/user-attachments/assets/51a9c5a1-a168-4747-9f99-b0670927df95
    2. [Set up your project](#set-up-your-project)
    3. [Estimate 2D pose](#estimate-2d-pose)
       1. [With RTMPose (default)](#with-rtmpose-default)
-      2. [With MMPose (coming soon)](#with-mmpose-coming-soon)
       3. [With DeepLabCut](#with-deeplabcut)
-      4. [With OpenPose (legacy)](#with-openpose-legacy)
       5. [With Mediapipe BlazePose](#with-mediapipe-blazepose)
+      2. [With MMPose (coming soon)](#with-mmpose-coming-soon)
+      4. [With OpenPose (legacy)](#with-openpose-legacy)
       6. [With AlphaPose (legacy)](#with-alphapose-legacy)
    4. [Synchronize your cameras](#synchronize-your-cameras)
    5. [Calibrate your cameras](#calibrate-your-cameras)
@@ -640,12 +640,6 @@ https://github.com/user-attachments/assets/12b0f970-2b8f-4b63-8a17-e196ed164c27
 
 </br>
 
-### With MMPose *(coming soon)*:
-
-> Coming soon
-
-</br>
-
 ### With DeepLabCut:
 > If you need to detect specific points on a human being, an animal, or an object, you can also train your own model with [DeepLabCut](https://github.com/DeepLabCut/DeepLabCut). In this case, Pose2Sim is used as an alternative to [AniPose](https://github.com/lambdaloop/anipose).
 
@@ -675,6 +669,28 @@ DLC_to_OpenPose -i input_h5_file
 
 </br>
 
+### With MediaPipe BlazePose:
+> [!WARNING]
+> RTMlib is more accurate than Mediapipe, except for acrobatic movements.
+
+[Mediapipe BlazePose](https://google.github.io/mediapipe/solutions/pose.html) is very fast, fully runs under Python, handles upside-down postures and wrist movements (but no subtalar ankle angles). \
+However, it is less robust and accurate than OpenPose, and can only detect a single person.
+
+* Use the script `Mediapipe_to_pose_or_trc.py` (see [Utilities](#utilities)) to run Mediapipe under Python, and store the detected coordinates in OpenPose (json) or DeepLabCut (h5 or csv) format: 
+  ```cmd
+  Mediapipe_to_pose_or_trc -i input_file -dJs
+  ```
+  Type in `Mediapipe_to_pose_or_trc -h` for explanation on parameters.
+* Make sure you changed the `pose_model` and the `tracked_keypoint` in the [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file.
+
+</br>
+
+### With MMPose *(coming soon)*:
+
+> Coming soon
+
+</br>
+
 ### With OpenPose *(legacy)*:
 > [!WARNING]
 > RTMlib is faster, more accurate, and easier to install than OpenPose. This is a legacy option.
@@ -696,22 +712,6 @@ You can also use the [BODY_135 model](https://github.com/CMU-Perceptual-Computin
 All other OpenPose models (BODY_25, COCO, MPII) are also supported.\
 Make sure you modify the [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file accordingly.
 * Use one of the `json_display_with_img.py` or `json_display_with_img.py` scripts (see [Utilities](#utilities)) if you want to display 2D pose detections.
-
-</br>
-
-### With MediaPipe BlazePose:
-> [!WARNING]
-> RTMlib is more accurate than Mediapipe, except for acrobatic movements.
-
-[Mediapipe BlazePose](https://google.github.io/mediapipe/solutions/pose.html) is very fast, fully runs under Python, handles upside-down postures and wrist movements (but no subtalar ankle angles). \
-However, it is less robust and accurate than OpenPose, and can only detect a single person.
-
-* Use the script `Mediapipe_to_pose_or_trc.py` (see [Utilities](#utilities)) to run Mediapipe under Python, and store the detected coordinates in OpenPose (json) or DeepLabCut (h5 or csv) format: 
-  ```cmd
-  Mediapipe_to_pose_or_trc -i input_file -dJs
-  ```
-  Type in `Mediapipe_to_pose_or_trc -h` for explanation on parameters.
-* Make sure you changed the `pose_model` and the `tracked_keypoint` in the [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file.
 
 </br>
 
