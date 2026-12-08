@@ -6,9 +6,17 @@
     ## POSE CORRECTION                                       ##
     ###########################################################
 
-    Manually correct the 2D keypoints produced by pose estimation, before
-    they are triangulated.
+    Correct 2D keypoints produced by pose estimation. Flag suspect points 
+    based on low confidence, jumps, or disagreements with the other cameras. 
+    Edit their location by manually dragging them, placing them where the 
+    other cameras see them, swapping them with the other side, or swapping 
+    them with another person. An edit can be propagated over the neighboring 
+    frames by increasing their weight. 
+    See [this video]().
 
+    Can be run on a Pose2Sim folder or a single trial (in this case, flagging
+    by disagreement with other cameras won't be available)
+    
     Opens a tkinter window with every camera of a trial: select, move and
     check the keypoints, then save them back into the pose folder (a backup
     is made first).
@@ -3124,7 +3132,7 @@ def pose_editor_func(pose_folder=None, pose2sim_folder=None, message=False):
             messagebox.showinfo(
                 "Edit your pose estimation results",
                 "You can safely close this window if you trust the pose estimation results, "
-                "or set run_pose_editor = False in Config.toml and come back to it anytime "
+                "set run_pose_editor = False in Config.toml and come back to it anytime "
                 "by running `pose_editor` in the command line.",
                 parent=root,
             )
