@@ -140,7 +140,7 @@ def read_config_files(config):
 
     # If config is a path (str or Path) to a .toml file, just read it
     elif config is not None and Path(config).is_file() and Path(config).suffix.lower() == '.toml':
-        config_path = Path(config)
+        config_path = Path(config).resolve()
         config_dir = config_path.parent
         level = 1
         try:
@@ -157,37 +157,29 @@ def read_config_files(config):
 
     # if launched without an argument, config == None, else it is the path to the config directory
     else:
-        config_dir = ['.' if config == None else config][0]
+        config_dir = Path('.' if config is None else config).resolve()
         level = determine_level(config_dir)
 
-        # Trial level
         if level == 1: # Trial
-            try:
-                # if batch
-                session_config_dict = rtoml.load(Path(config_dir).parent / 'Config.toml')
-                trial_config_dict = rtoml.load(Path(config_dir) / 'Config.toml')
-                session_config_dict = recursive_update(session_config_dict,trial_config_dict)
-            except:
-                # if single trial
-                session_config_dict = rtoml.load(Path(config_dir) / 'Config.toml')
-            session_config_dict.get("project", {}).update({"project_dir":config_dir})
-            config_dicts = [session_config_dict]
+            config_dict = rtoml.load(config_dir / 'Config.toml')
+            root_config = config_dir.parent / 'Config.toml'
+            if root_config.is_file(): # batch: trial overrides root
+                config_dict = recursive_update(rtoml.load(root_config), config_dict)
+            config_dict.setdefault('project', {})['project_dir'] = str(config_dir)
+            config_dicts = [config_dict]
 
-        # Root level
-        elif level == 2:
-            session_config_dict = rtoml.load(Path(config_dir) / 'Config.toml')
+        elif level == 2: # Root
+            session_config_dict = rtoml.load(config_dir / 'Config.toml')
             config_dicts = []
-            # Create config dictionaries for all trials of the participant
-            for (root,dirs,files) in os.walk(config_dir):
+            for root, dirs, files in os.walk(config_dir):
+                dirs.sort() # process trials in a predictable order
+                root = Path(root)
                 if 'Config.toml' in files and root != config_dir:
-                    trial_config_dict = rtoml.load(Path(root) / files[0])
-                    # deep copy, otherwise session_config_dict is modified at each iteration within the config_dicts list
-                    temp_dict = deepcopy(session_config_dict)
-                    temp_dict = recursive_update(temp_dict,trial_config_dict)
-                    temp_dict.get("project", {}).update({"project_dir":Path(root)})
-                    if not Path(root).name in temp_dict.get("project", {}).get('exclude_from_batch', []):
+                    temp_dict = recursive_update(deepcopy(session_config_dict), rtoml.load(root / 'Config.toml'))
+                    temp_dict.setdefault('project', {})['project_dir'] = root
+                    if root.name not in temp_dict['project'].get('exclude_from_batch', []):
                         config_dicts.append(temp_dict)
-        
+
         else:
             raise FileNotFoundError('You need a Config.toml file in each trial or root folder.')
 
@@ -210,16 +202,12 @@ class Pose2SimPipeline:
             else Path(self.config_dicts[0]['project']['project_dir'])
         )
 
-        try:
-            if type(config) == dict:
-                # Use project_dir from the config dict instead of os.getcwd()
-                project_dir = config.get('project', {}).get('project_dir', str(Path.cwd()))
-                self.session_dir = (Path(project_dir) if self.level==2 else Path(project_dir).parent)
-            else:
-                self.session_dir = (Path.cwd() if self.level==2 else Path.cwd().parent)
-            [Path(self.session_dir) / c for c in os.listdir(self.session_dir) if 'calib' in c.lower() and not c.lower().endswith('.py')][0]
-        except:
-            self.session_dir = (Path(config.get('project', {}).get('project_dir', str(Path.cwd()))) if type(config) == dict else Path.cwd())
+        base = self.project_dir.resolve()
+        candidates = [base] if self.level == 2 else [base.parent, base]
+        self.session_dir = next(
+            (d for d in candidates
+             if any(c.is_dir() and 'calib' in c.name.lower() for c in d.iterdir())),
+            base)
 
         use_custom_logging = self.config_dicts[0].get('logging', {}).get('use_custom_logging', False)
         if not use_custom_logging:

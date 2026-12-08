@@ -856,10 +856,6 @@ def estimate_pose_all(config_dict):
 
     # Read config
     project_dir = config_dict.get('project', {}).get('project_dir', '.')
-    # if batch
-    session_dir = (Path(project_dir) / '..').resolve()
-    # if single trial
-    session_dir = session_dir if 'Config.toml' in os.listdir(session_dir) else project_dir if 'Config.toml' in os.listdir(project_dir) else os.getcwd()
     frame_range = config_dict.get('project', {}).get('frame_range', 'auto')
     multi_person = config_dict.get('project', {}).get('multi_person', False)
     max_workers_input = config_dict.get('pose', {}).get('parallel_workers_pose', 'auto')
