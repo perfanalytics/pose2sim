@@ -600,6 +600,15 @@ This will run pose estimation on your videos and save the results in the `pose` 
 
 </br>
 
+You can optionally correct the 2D keypoints produced by pose estimation.
+If you trust the results, you can skip this step by setting `run_pose_editor = false` in [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml). You can always come back to it by running `pose_editor` in the command line from any location.
+
+This tool helps you flag suspect points based on low confidence, jumps, or disagreements with the other cameras. You can edit their locations by manually dragging them, placing them where the other cameras see them, swapping them with the other side, or swapping them with another person. An edit can be propagated over the neighboring frames by increasing their weight.
+
+
+
+<br>
+
 > [!TIP]
 > **See the [Too slow for you?](#too-slow-for-you) section to make it faster** by deactivating real-time display, running parallel pose estimation, using your GPU, increasing the detection frequency, and using a lighter model.
 
@@ -1782,6 +1791,9 @@ Reprojects 3D coordinates of a trc file to the image planes defined by a calibra
 
 - [trc_from_easymocap.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/trc_from_easymocap.py) 
 Convert EasyMocap results keypoints3d .json files to .trc.
+
+[pose_editor.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/pose_editor.py)
+Correct 2D keypoints produced by pose estimation. Flag suspect points based on low confidence, jumps, or disagreements with the other cameras. Edit their locations by manually dragging them, placing them where the other cameras see them, swapping them with the other side, or swapping them with another person. An edit can be propagated over the neighboring frames by increasing their weight. Can be run on a Pose2Sim folder or a single trial (in this case, flagging by disagreement with other cameras won't be available). See [this video]().
 
    </pre>
 </details>

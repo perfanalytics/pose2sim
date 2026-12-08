@@ -119,6 +119,7 @@ class TestWorkflow(unittest.TestCase):
         config_dict.get("project").update({"project_dir":project_dir})
         config_dict.get("pose").update({"mode":'lightweight'})
         config_dict.get("pose").update({"display_detection":False})
+        config_dict.get("pose").update({"run_pose_editor":False})
         config_dict.get("pose").update({"backend":'openvino'})
         config_dict.get("pose").update({"device":'cpu'})
         config_dict.get("synchronization").update({"synchronization_gui":False})
@@ -176,6 +177,7 @@ class TestWorkflow(unittest.TestCase):
                                                 'pose_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmo/onnx_sdk/rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211.onnx', 
                                                 'pose_input_size':[640, 640]}"""})
         config_dict.get("pose").update({"display_detection":False})
+        config_dict.get("pose").update({"run_pose_editor":False})
         config_dict.get("pose").update({"save_video":'none'})
         config_dict.get("synchronization").update({"synchronization_gui":False})
         config_dict.get("synchronization").update({"display_sync_plots":False})

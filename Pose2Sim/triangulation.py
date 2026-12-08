@@ -751,7 +751,7 @@ def triangulate_all(config_dict):
     except:
         raise ValueError(f'No json files found in {pose_dir} subdirectories. Make sure you run Pose2Sim.poseEstimation() first.')
     pose_listdirs_names = sort_stringlist_by_last_number(pose_listdirs_names)
-    json_dirs_names = [k for k in pose_listdirs_names if 'json' in k]
+    json_dirs_names = [k for k in pose_listdirs_names if 'json' in k and 'backup' not in k]
     n_cams = len(json_dirs_names)
     try: 
         json_files_names = [fnmatch.filter(os.listdir(Path(poseTracked_dir) / js_dir), '*.json') for js_dir in json_dirs_names]
