@@ -872,6 +872,7 @@ def estimate_pose_all(config_dict):
     device = config_dict.get('pose', {}).get('device', 'auto')
     backend = config_dict.get('pose', {}).get('backend', 'auto')
     display_detection = config_dict.get('pose', {}).get('display_detection', True)
+    run_pose_editor = config_dict.get('pose', {}).get('run_pose_editor', True)
     blur_faces = config_dict.get('pose', {}).get('blur_faces', True)
     if blur_faces and not (save_video or save_images):
         logging.warning("blur_faces is ignored because save_video is 'none'.")
@@ -1029,3 +1030,7 @@ def estimate_pose_all(config_dict):
                     if tracking_mode == 'deepsort':
                         deepsort_tracker.tracker.delete_all_tracks()
                     process_images(image_folder_path, pose_tracker, skeleton_model, average_likelihood_threshold_pose, output_format, frame_rate, save_video, save_images, display_detection, frame_range, tracking_mode, sports2d_tracking_params, deepsort_tracker, blur_faces=blur_faces)
+
+    if run_pose_editor:
+        from Pose2Sim.Utilities import pose_editor
+        pose_editor.pose_editor_func(pose2sim_folder=project_dir, message=True)

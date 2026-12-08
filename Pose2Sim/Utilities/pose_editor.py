@@ -14,9 +14,10 @@
     is made first).
 
     Usage:
-        from Pose2Sim.Utilities import pose_correction; pose_correction.pose_correction_func(r'<pose_folder>')
-        OR pose_correction
-        OR pose_correction -i <pose_folder>
+        from Pose2Sim.Utilities import pose_editor; pose_editor.pose_editor_func(r'<pose_folder>')
+        OR pose_editor
+        OR pose_editor -i <pose_folder>
+        OR pose_editor -p <pose2sim_folder>
 '''
 
 
@@ -25,23 +26,14 @@ import argparse
 import json
 import re
 import shutil
-import tkinter as tk
-from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
 import numpy as np
+from pathlib import Path
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import cv2
+from Pose2Sim.Utilities import pose_editor_checks
 try:
-    import cv2
-    OPENCV_AVAILABLE = True
-except ImportError:
-    OPENCV_AVAILABLE = False
-    print("Warning: OpenCV not available. Video frames will not be shown. "
-          "Install with: pip install opencv-python")
-try:
-    from Pose2Sim.Utilities import pose_correction_checks
-except ImportError:                      # run from its own folder
-    import Pose2Sim.Utilities.pose_correction_checks as pose_correction_checks
-try:
-    import Pose2Sim.Utilities.pose_correction_tips as tips
+    import Pose2Sim.Utilities.pose_editor_tips as tips
 except ImportError:
     tips = None
 try:
@@ -73,7 +65,8 @@ def main():
                              'opened (pose-associated, then pose-sync, then pose).')
     parser.add_argument('-i', '--pose_folder', required=False,
                         help='pose, pose-sync, or pose-associated folder to open directly.')
-    pose_correction_func(vars(parser.parse_args()))
+    parser.add_argument('-m', '--message', required=False, action='store_true', help='Let the user know they can safely close this window.')
+    pose_editor_func(vars(parser.parse_args()))
 
 
 # ===========================================================================
@@ -301,7 +294,7 @@ def project_config(folder):
             path = base / name
             if path.is_file():
                 try:
-                    return path, pose_correction_checks._read_toml(path)
+                    return path, pose_editor_checks._read_toml(path)
                 except Exception:
                     try:
                         text = path.read_text(encoding="utf-8", errors="replace")
@@ -635,7 +628,7 @@ class Sequence:
             if all(len(p) <= 1 for p in people):
                 choice = [0 if len(p) else -1 for p in people]
             else:
-                choice = pose_correction_checks.associate_person(people, cameras, threshold, previous)
+                choice = pose_editor_checks.associate_person(people, cameras, threshold, previous)
                 if max(choice) < 0:                      # nothing consistent
                     choice = [0 if len(p) else -1 for p in people]
             previous = choice
@@ -694,7 +687,7 @@ class Sequence:
         for c in cams:
             a, b = self.data[c], self.original[c]
             moved = np.linalg.norm(a[..., :2] - b[..., :2], axis=-1) > 0.5
-            presence = pose_correction_checks.present(a) != pose_correction_checks.present(b)
+            presence = pose_editor_checks.present(a) != pose_editor_checks.present(b)
             out.append(moved | presence)
         return out if cam is None else out[0]
 
@@ -732,8 +725,8 @@ class Sequence:
             return "same"
         mine = self.data[cam][frame, kp].copy()
         theirs = other.data[cam][frame, kp].copy()
-        if not (pose_correction_checks.present(mine[None, None])[0, 0]
-                or pose_correction_checks.present(theirs[None, None])[0, 0]):
+        if not (pose_editor_checks.present(mine[None, None])[0, 0]
+                or pose_editor_checks.present(theirs[None, None])[0, 0]):
             return "nothing"
         # one Undo puts both people back
         self.undo_stack.append((cam, frame, kp, mine, (other, theirs)))
@@ -1215,7 +1208,7 @@ class PoseCorrectionApp:
         self.correction_list.pack(fill="both", expand=True)
         self.correction_list.bind("<<ListboxSelect>>", self.on_correction_selected)
 
-    # (i) tooltips from pose_correction_tips.py; without that module, no
+    # (i) tooltips from pose_editor_tips.py; without that module, no
     # explanations.
     def _tip(self, widget, key):
         if tips is not None:
@@ -1414,7 +1407,7 @@ class PoseCorrectionApp:
         self.update_swap_targets()
         self.slider.configure(to=max(seq.n_frames - 1, 0))
 
-        self.load_calibration(pose_correction_checks.find_calibration(pose_dir))
+        self.load_calibration(pose_editor_checks.find_calibration(pose_dir))
         self.measure_heights()
         self.build_camera_views()
         self.show_frame(0)
@@ -1445,8 +1438,8 @@ class PoseCorrectionApp:
         self.partners = lr_partners(self.names)
         self.model = model
         self.reference_cm = self.REFERENCE_CM.get(model, self.ASSUMED_HEIGHT_CM)
-        pose_correction_checks.EXTENT = "largest" if model in self.REFERENCE_CM else "vertical"
-        pose_correction_checks.HEIGHT_NAMES = list(self.names)
+        pose_editor_checks.EXTENT = "largest" if model in self.REFERENCE_CM else "vertical"
+        pose_editor_checks.HEIGHT_NAMES = list(self.names)
 
     @staticmethod
     def shadowing(pose_dir):
@@ -1493,8 +1486,6 @@ class PoseCorrectionApp:
         self.root.after(80, self.fit_all)
 
     def attach_video(self, view):
-        if not (OPENCV_AVAILABLE and PIL_AVAILABLE):
-            return
         path = find_video(self.pose_dir, view["name"])
         if path is None:
             return
@@ -2337,7 +2328,7 @@ class PoseCorrectionApp:
             return
         threshold = float(self.conf_threshold.get())
         for cam in range(self.seq.n_cameras):
-            self.heights.append(pose_correction_checks.body_height(self.seq.data[cam], threshold))
+            self.heights.append(pose_editor_checks.body_height(self.seq.data[cam], threshold))
 
     def load_calibration(self, path):
         """Read and pair the calibration; switch the camera check off if the
@@ -2347,7 +2338,7 @@ class PoseCorrectionApp:
         name, warning, info = "none", "", ""
         if path is not None and self.seq is not None and self.seq.n_cameras >= 3:
             try:
-                cameras, note = pose_correction_checks.pair_cameras(path, self.seq.cam_names)
+                cameras, note = pose_editor_checks.pair_cameras(path, self.seq.cam_names)
             except Exception as exc:
                 cameras, note = None, ""
                 warning = f"Calibration unreadable: {exc}"
@@ -2420,7 +2411,7 @@ class PoseCorrectionApp:
             warn.append(f"Video frame not found for {', '.join(unknown)}: the image "
                          f"behind the points may be from another moment.")
         try:
-            report = pose_correction_checks.calibration_report(
+            report = pose_editor_checks.calibration_report(
                 self.seq.data, self.cameras, self.seq.usable())
         except Exception as exc:
             warn.append(f"Could not measure the agreement: {exc}")
@@ -2434,7 +2425,7 @@ class PoseCorrectionApp:
             f"{self.seq.cam_names[r['camera']]} {self.to_cm(r['pct']):.0f} cm"
             for r in report if np.isfinite(r["pct"]))
         typical = float(np.median(values))
-        if typical > pose_correction_checks.BAD_AGREEMENT:
+        if typical > pose_editor_checks.BAD_AGREEMENT:
             self.flag_cameras.set(False)
             warn.append(
                 f"The cameras disagree even on confident points (typically about "
@@ -2445,7 +2436,7 @@ class PoseCorrectionApp:
             worst = max(report, key=lambda r: r["pct"] if np.isfinite(r["pct"]) else -1)
             lines.append(f"Cameras agree within about {self.to_cm(typical):.0f} cm on "
                          f"confident points ({per_cam}).")
-            if worst["pct"] > max(pose_correction_checks.BAD_AGREEMENT, 3 * typical):
+            if worst["pct"] > max(pose_editor_checks.BAD_AGREEMENT, 3 * typical):
                 warn.append(f"{self.seq.cam_names[worst['camera']]} disagrees much "
                             f"more than the others: its calibration may be off.")
         return "\n".join(warn), "\n".join(lines)
@@ -2453,7 +2444,7 @@ class PoseCorrectionApp:
     def choose_calibration(self):
         start = None
         if self.pose_dir is not None:
-            found = pose_correction_checks.find_calibration(self.pose_dir)
+            found = pose_editor_checks.find_calibration(self.pose_dir)
             start = str(found.parent) if found else str(Path(self.pose_dir).parent)
         path = filedialog.askopenfilename(
             title="Select the calibration file (Calib_*.toml)", initialdir=start,
@@ -2510,12 +2501,12 @@ class PoseCorrectionApp:
         if self.seq is None or not 0 <= frame < self.seq.n_frames:
             return out
         block = self.seq.data[cam]
-        here, ok_here = block[frame], pose_correction_checks.present(block[frame:frame + 1])[0]
+        here, ok_here = block[frame], pose_editor_checks.present(block[frame:frame + 1])[0]
         height = self.heights[cam][frame] if cam < len(self.heights) else np.nan
 
         if frame > 0 and np.isfinite(height) and height > 0:
             before = block[frame - 1]
-            ok = ok_here & pose_correction_checks.present(block[frame - 1:frame])[0]
+            ok = ok_here & pose_editor_checks.present(block[frame - 1:frame])[0]
             dist = np.linalg.norm(here[:, :2] - before[:, :2], axis=1)
             out["jump"][ok] = 100.0 * dist[ok] / height
             if self.flag_jumps.get():
@@ -2523,7 +2514,7 @@ class PoseCorrectionApp:
 
         if self.cameras is not None:
             try:
-                px, pct, proposed = pose_correction_checks.disagreement(
+                px, pct, proposed = pose_editor_checks.disagreement(
                     self.seq.data, self.cameras, cam,
                     float(self.conf_threshold.get()), frames=[frame],
                     usable=self.seq.usable())
@@ -2745,11 +2736,11 @@ class PoseCorrectionApp:
         self.measure_heights()
         for cam in range(self.seq.n_cameras):
             block = self.seq.data[cam]
-            jump_pct = pose_correction_checks.jumps(block, threshold)
+            jump_pct = pose_editor_checks.jumps(block, threshold)
             cam_pct = None
             if self.cameras is not None and self.flag_cameras.get():
                 try:
-                    cam_pct = pose_correction_checks.disagreement(
+                    cam_pct = pose_editor_checks.disagreement(
                         self.seq.data, self.cameras, cam, threshold,
                         usable=self.seq.usable())[1]
                 except Exception:
@@ -3097,24 +3088,27 @@ def contiguous(indices, gap=0):
     return list(zip(starts.tolist(), ends.tolist()))
 
 
-def pose_correction_func(*args):
+def pose_editor_func(pose_folder=None, pose2sim_folder=None, message=False):
     '''
     Manually correct the 2D keypoints produced by pose estimation, before
     they are triangulated.
 
     Usage:
-        from Pose2Sim.Utilities import pose_correction; pose_correction.pose_correction_func(r'<pose_folder>')
-        OR pose_correction
-        OR pose_correction -i <pose_folder>
+        from Pose2Sim.Utilities import pose_editor; pose_editor.pose_editor_func(r'<pose_folder>')
+        OR pose_editor.pose_editor_func(pose2sim_folder=r'<project_folder>')
+        OR pose_editor
+        OR pose_editor -i <pose_folder>
+        OR pose_editor -p <pose2sim_folder>
     '''
 
-    pose_folder = project = None
-    if args and isinstance(args[0], dict):
-        pose_folder, project = args[0].get('pose_folder'), args[0].get('pose2sim_folder')
-    elif args:
-        pose_folder = args[0]
+    if isinstance(pose_folder, dict):      # arguments from the command line
+        args = pose_folder
+        pose_folder = args.get('pose_folder')
+        pose2sim_folder = args.get('pose2sim_folder')
+        message = args.get('message', False)
+    
     root = tk.Tk()
-    app = PoseCorrectionApp(root, pose_folder, project)
+    app = PoseCorrectionApp(root, pose_folder, pose2sim_folder)
     
     favicon_path = Path(__file__).resolve().parents[2] / "Content" / "website" / "Pose2Sim_favicon.ico"
     icon = ImageTk.PhotoImage(Image.open(favicon_path))
@@ -3122,6 +3116,20 @@ def pose_correction_func(*args):
     root.geometry("1500x900")
     root.minsize(1100, 700)
     root.protocol("WM_DELETE_WINDOW", app.on_close)
+
+    if message:
+        def show_message():
+            root.lift()
+            root.focus_force()
+            messagebox.showinfo(
+                "Edit your pose estimation results",
+                "You can safely close this window if you trust the pose estimation results, "
+                "or set run_pose_editor = False in Config.toml and come back to it anytime "
+                "by running `pose_editor` in the command line.",
+                parent=root,
+            )
+        root.after(200, show_message)
+
     root.mainloop()
 
 
