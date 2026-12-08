@@ -12,7 +12,7 @@
     other cameras see them, swapping them with the other side, or swapping 
     them with another person. An edit can be propagated over the neighboring 
     frames by increasing their weight. 
-    See [this video]().
+    See [this video](https://perfanalytics.github.io/pose2sim/#pose-editor).
 
     Can be run on a Pose2Sim folder or a single trial (in this case, flagging
     by disagreement with other cameras won't be available)

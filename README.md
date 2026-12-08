@@ -1677,7 +1677,7 @@ Open a terminal in your project folder, [activate your environment](#activate-yo
      <pre>
      
  - [pose_editor.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/pose_editor.py)
- Correct 2D keypoints produced by pose estimation. Flag suspect points based on low confidence, jumps, or disagreements with the other cameras. Edit their locations by manually dragging them, placing them where the other cameras see them, swapping them with the other side, or swapping them with another person. An edit can be propagated over the neighboring frames by increasing their weight. Can be run on a Pose2Sim folder or a single trial (in this case, flagging by disagreement with other cameras won't be available). See [this video](#pose_editor).
+ Correct 2D keypoints produced by pose estimation. Flag suspect points based on low confidence, jumps, or disagreements with the other cameras. Edit their locations by manually dragging them, placing them where the other cameras see them, swapping them with the other side, or swapping them with another person. An edit can be propagated over the neighboring frames by increasing their weight. Can be run on a Pose2Sim folder or a single trial (in this case, flagging by disagreement with other cameras won't be available). See [this video](#pose-editor).
 
  - [face_blurring.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/face_blurring.py)
  Blurs or masks faces on a video.
