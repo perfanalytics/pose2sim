@@ -446,12 +446,8 @@ VIDEO WITH OVERLAID SKELETONS WITH DIFFERENT COLORS
 - Set `multi_person = True` in your `Config.toml` file, and remove all the detections other than the ones of interest. It works as well as the single person mode, and is much faster. In the future, I plan to add a person selection feature (like on Sports2D) and to remove the old single person mode.
 - Limit `frame_range` to only process a subset of frames.
 
-<br>
-
 **Pose2Sim.calibration():**\
 Run it only when your cameras are moved or changed. If they are not, just copy a previous calibration.toml file into your new calibration folder.
-
-<br>
 
 **Pose2Sim.poseEstimation():**
 
@@ -469,32 +465,20 @@ Run it only when your cameras are moved or changed. If they are not, just copy a
 *6.5 s -> 5 s*
 - Set `tracking_mode = 'sports2d'` or `tracking_mode = 'none'`. If several persons are in the scene, use the sports2d tracker or no tracker at all, but not 'deepsort' (sports2d tracking is almost instantaneous though).
 
-<br>
-
 **Pose2Sim.synchronization():**\
 Do not run if your cameras are natively synchronized.
-
-<br>
 
 **Pose2Sim.personAssociation()**:\
 Do not run if there is only one person in the scene.
 
-<br>
-
 **Pose2Sim.triangulation()**:\
 Not much to do here.
-
-<br>
 
 **Pose2Sim.filtering()**:\
 You can skip this step, but it is quite fast already.
 
-<br>
-
 **Pose2Sim.markerAugmentation()**:\
 Very fast, too. Note that marker augmentation won't necessarily improve results so you can consider skipping it.
-
-<br>
 
 **Pose2Sim.kinematics()**:
 
@@ -502,8 +486,7 @@ Very fast, too. Note that marker augmentation won't necessarily improve results 
 *9 s -> 0.7 s*
 - Set `parallel_workers_kinematics = 'auto'` or an integer (number of processes). Only works in multi-person mode.
 
-
-</br></br>
+</br>
 
 # Use on your own data
 
@@ -1676,11 +1659,11 @@ Open a terminal in your project folder, [activate your environment](#activate-yo
    <summary><b>Editing tools</b> (CLICK TO SHOW)</summary>
      <pre>
      
- - [pose_editor.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/pose_editor.py)
- Correct 2D keypoints produced by pose estimation. Flag suspect points based on low confidence, jumps, or disagreements with the other cameras. Edit their locations by manually dragging them, placing them where the other cameras see them, swapping them with the other side, or swapping them with another person. An edit can be propagated over the neighboring frames by increasing their weight. Can be run on a Pose2Sim folder or a single trial (in this case, flagging by disagreement with other cameras won't be available). See [this video](#pose-editor).
+- [pose_editor.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/pose_editor.py)
+Correct 2D keypoints produced by pose estimation. Flag suspect points based on low confidence, jumps, or disagreements with the other cameras. Edit their locations by manually dragging them, placing them where the other cameras see them, swapping them with the other side, or swapping them with another person. An edit can be propagated over the neighboring frames by increasing their weight. Can be run on a Pose2Sim folder or a single trial (in this case, flagging by disagreement with other cameras won't be available). See [this video](#pose-editor).
 
- - [face_blurring.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/face_blurring.py)
- Blurs or masks faces on a video.
+- [face_blurring.py](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Utilities/face_blurring.py)
+Blurs or masks faces on a video.
     </pre>
 </details>
  

@@ -152,7 +152,7 @@ calibration_type = 'convert' # 'convert' or 'calculate'
       # Camera properties, theoretically need to be calculated only once in a camera lifetime
       # If not provided, will be estimated in the next stage (assuming no distortion, a centered optical center, and squared and unskewed pixels)
       # Recommended: 20 corners/markers minimum, but the board can be as small as A4/US-letter
-      board_type = 'chess' # 'charuco' or 'chess' # charuco is more robust to occlusions but very slightly less accurate (expect 0.5 px error instead of 0.2)
+      board_type = 'charuco' # 'charuco' or 'chess' # charuco is more robust to occlusions but very slightly less accurate (expect 0.5 px error instead of 0.2)
       corners_nb = [4,7] # /!\ internal corners rather, ie [rows-1, cols-1]
       square_size = 60 # mm
       marker_resolution = 5 # charuco only: Resolution of the aruco marker (e.g. 4 for 'DICT_5X5_50', 'DICT_5X5_100', ...)
