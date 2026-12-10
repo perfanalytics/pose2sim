@@ -566,8 +566,8 @@ Initial project structure:
 > _**Estimate 2D pose from images with RTMPose or another pose estimation solution.**_ 
 
 ### With RTMPose *(default)*, ViTPose, or RTMO:
-> [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) is a state-of-the-art pose estimation solution that is accurate, fast, flexible, and natively integrated in Pose2Sim.\
-> [ViTPose](https://github.com/vitae-transformer/vitpose) is slower but generally more accurate.\
+> [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) is a state-of-the-art, CNN-based pose estimation solution that is fast and accurate, but weaker under occlusions.\
+> [ViTPose](https://github.com/vitae-transformer/vitpose) is transformer-based and is often (not always) more accurate and robust to occlusions, but slower. See [here](#use-custom-detection-and-pose-models) to use it.\
 > [RTMO](https://github.com/open-mmlab/mmpose/discussions/3135) is faster in crowded scenes, but less accurate and feet points are not detected.
 
 Open a terminal in your project folder, [activate your environment](#activate-your-environment), and run `ipython`:
@@ -611,7 +611,6 @@ https://github.com/user-attachments/assets/12b0f970-2b8f-4b63-8a17-e196ed164c27
 > [!TIP]
 > #### Use custom detection and pose models
 > - Other than 'lightweight', 'balanced', or 'performance' modes, you can use any other pose estimation models through [RTMLib](https://github.com/Tau-J/rtmlib) (hand, face, animal, or any custom trained models) with an RTMPose, ViTPose, or RTMO architecture.
-> - In particular, ViTPose is slower but more accurate than RTMPose.
 > - The (optional) detection model, pose model, and input sizes can be written in a dictionary (**within triple quotes**) as shown below. Models can be local paths or URLs, with .onnx or .zip extensions. Make sure the input_sizes are **within square brackets**. 
 > 
 > ```
