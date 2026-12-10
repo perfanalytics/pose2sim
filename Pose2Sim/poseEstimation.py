@@ -178,41 +178,50 @@ def setup_pose_tracker(ModelClass, det_frequency, mode, tracking, backend, devic
     return pose_tracker
 
 
-def setup_model_class_mode(pose_model, mode, config_dict={}):
+def get_model_names(pose_model):
     '''
-    Set up the pose model class and mode for the pose tracker.
+    Map the pose_model of Config.toml (any case, or alias) to:
+    - model_name: keypoint set output by the pose estimator
+    - skeleton_name: skeleton used for the analysis (name in skeletons.py or Config.toml)
     '''
 
-    if pose_model.upper() in ('HALPE_26', 'BODY_WITH_FEET', 'LOWER_BODY'):
-        model_name = 'HALPE_26'
-        skeleton_name = 'HALPE_26_LOWER' if pose_model.upper()=='LOWER_BODY' else 'HALPE_26'
-        ModelClass = BodyWithFeet # 26 keypoints(halpe26)
-    elif pose_model.upper() in ('COCO_133', 'WHOLE_BODY', 'WHOLE_BODY_WRIST'):
-        model_name = 'COCO_133'
-        skeleton_name = 'COCO_133_WRIST' if pose_model.upper()=='WHOLE_BODY_WRIST' else 'COCO_133'
-        ModelClass = Wholebody
+    name = pose_model.upper()
+    aliases = {
+        'BODY_WITH_FEET': ('HALPE_26', 'HALPE_26'),
+        'LOWER_BODY': ('HALPE_26', 'HALPE_26_LOWER'),
+        'HALPE_26_LOWER': ('HALPE_26', 'HALPE_26_LOWER'),
+        'WHOLE_BODY': ('COCO_133', 'COCO_133'),
+        'COCO_133_WRIST': ('COCO_133', 'COCO_133_WRIST'),
+        'WHOLE_BODY_WRIST': ('COCO_133', 'COCO_133_WRIST'),
+        'BODY': ('COCO_17', 'COCO_17'),
+        'HAND': ('HAND_21', 'HAND_21'),
+        'FACE': ('FACE_106', 'FACE_106'),
+        'ANIMAL': ('ANIMAL2D_17', 'ANIMAL2D_17'),
+    }
+    
+    # If the pose_model is not in the aliases, use it as both model_name and skeleton_name
+    model_name, skeleton_name = aliases.get(name, (name, name))
+    
+    return model_name, skeleton_name
+
+
+def setup_model_class_mode(pose_model, mode, config_dict={}):
+    '''
+    Set up the skeleton, pose model class and mode.
+    ModelClass is None if RTMLib cannot estimate this model with the given mode
+    (e.g. CUSTOM or OpenPose models whose 2D poses were computed externally).
+    '''
+
+    model_name, skeleton_name = get_model_names(pose_model)
+    ModelClass = {'HALPE_26': BodyWithFeet,
+                  'COCO_133': Wholebody,
+                  'COCO_17': Body,
+                  'HAND_21': Hand,
+                  'ANIMAL2D_17': Animal}.get(model_name)
+    if model_name == 'COCO_133':
         logging.warning('WHOLE_BODY AND WHOLE_BODY_WRIST ARE NOT AVAILABLE FOR COMMERCIAL PURPOSES.')
-    elif pose_model.upper() in ('COCO_17', 'BODY'):
-        model_name = 'COCO_17'
-        skeleton_name = 'COCO_17'
-        ModelClass = Body
-    elif pose_model.upper() =='HAND':
-        model_name = 'HAND_21'
-        skeleton_name = 'HAND_21'
-        ModelClass = Hand
-    elif pose_model.upper() =='FACE':
-        model_name = 'FACE_106'
-        skeleton_name = 'FACE_106'
-        if mode in ['lightweight', 'balanced', 'performance']:
-            raise ValueError('RTMLib has no built-in Face solution: set mode to a """{dictionary}""" pointing to a face model (see Config.toml).')
-    elif pose_model.upper() =='ANIMAL':
-        model_name = 'ANIMAL2D_17'
-        skeleton_name = 'ANIMAL2D_17'
-        ModelClass = Animal
-    else:
-        model_name = pose_model.upper()
-        skeleton_name = pose_model.upper()
-    logging.info(f"Using model {model_name} for {pose_model} pose estimation in {mode} mode.")
+    builtin_mode = mode in ['lightweight', 'balanced', 'performance']
+    logging.info(f"Using model {model_name} for {pose_model} in {mode} mode.")
 
     # Read from skeletons.py or from Config.toml
     try:
@@ -229,7 +238,7 @@ def setup_model_class_mode(pose_model, mode, config_dict={}):
             raise NameError(f'{pose_model} not found in skeletons.py nor in Config.toml')
 
     # Manually select the models if mode is a dictionary rather than 'lightweight', 'balanced', or 'performance'
-    if not mode in ['lightweight', 'balanced', 'performance'] or 'ModelClass' not in locals():
+    if not builtin_mode:
         try:
             from functools import partial
             try:
@@ -942,6 +951,10 @@ def estimate_pose_all(config_dict):
         # Set up detection frequency
         low_likelihood_message = f'Detections are dropped if their average keypoint likelihood is below {average_likelihood_threshold_pose}.'
         logging.info(f'Persons detection is run every {det_frequency} frames (pose estimation is run for every frame). Tracking is done with {tracking_mode}: match_by {match_by}, predict_displacement {use_prediction}. {low_likelihood_message}')
+
+        if ModelClass is None:
+            logging.error(f'RTMLib has no built-in solution for {pose_model}. Set mode to a \"\"\"{{dictionary}}\"\"\" pointing to a pose model (see Config.toml).')
+            raise ValueError(f'RTMLib has no built-in solution for {pose_model}: set mode to a \"\"\"{{dictionary}}\"\"\" pointing to a pose model (see Config.toml).')
 
         # Video files or image folders?
         if len(video_files) > 0:

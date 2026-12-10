@@ -58,11 +58,11 @@ import fnmatch
 import re
 import shutil
 from anytree import RenderTree
-from anytree.importer import DictImporter
 from matplotlib.widgets import TextBox, Button
 
 from Pose2Sim.common import sort_stringlist_by_last_number, bounding_boxes, interpolate_zeros_nans, \
                             is_video_file, is_image_file
+from Pose2Sim.poseEstimation import setup_model_class_mode
 from Pose2Sim.skeletons import *
 
 
@@ -1455,24 +1455,8 @@ def synchronize_cams_all(config_dict):
     lag_range = time_range_around_maxspeed*fps # frames
 
     # Retrieve keypoints from model
-    try: # from skeletons.py
-        if pose_model.upper() == 'BODY_WITH_FEET': pose_model = 'HALPE_26'
-        elif pose_model.upper() == 'LOWER_BODY': pose_model = 'HALPE_26_LOWER'
-        elif pose_model.upper() == 'WHOLE_BODY_WRIST': pose_model = 'COCO_133_WRIST'
-        elif pose_model.upper() == 'WHOLE_BODY': pose_model = 'COCO_133'
-        elif pose_model.upper() == 'BODY': pose_model = 'COCO_17'
-        elif pose_model.upper() == 'HAND': pose_model = 'HAND_21'
-        elif pose_model.upper() == 'FACE': pose_model = 'FACE_106'
-        elif pose_model.upper() == 'ANIMAL': pose_model = 'ANIMAL2D_17'
-        else: pass
-        model = eval(pose_model)
-    except:
-        try: # from Config.toml
-            model = DictImporter().import_(config_dict.get('pose').get(pose_model))
-            if model.id == 'None':
-                model.id = None
-        except:
-            raise NameError('{pose_model} not found in skeletons.py nor in Config.toml')
+    mode = config_dict.get('pose', {}).get('mode', 'balanced')
+    model, _, _ = setup_model_class_mode(pose_model, mode, config_dict)
     keypoints_ids = [node.id for _, _, node in RenderTree(model) if node.id!=None]
     keypoints_names = [node.name for _, _, node in RenderTree(model) if node.id!=None]
 

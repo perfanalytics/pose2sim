@@ -44,11 +44,11 @@ import cv2
 from importlib.metadata import version
 from pathlib import Path
 from anytree import RenderTree, PreOrderIter
-from anytree.importer import DictImporter
 import logging
 
 from Pose2Sim.common import retrieve_calib_params, computeP, weighted_triangulation, \
     reprojection, euclidean_distance, sort_stringlist_by_last_number
+from Pose2Sim.poseEstimation import setup_model_class_mode
 from Pose2Sim.skeletons import *
 
 
@@ -693,25 +693,9 @@ def associate_all(config_dict):
     P_all = computeP(calib_file, undistort=undistort_points)
     calib_params = retrieve_calib_params(calib_file)
         
-    # selection of tracked keypoint id
-    try: # from skeletons.py
-        if pose_model.upper() == 'BODY_WITH_FEET': pose_model = 'HALPE_26'
-        elif pose_model.upper() == 'LOWER_BODY': pose_model = 'HALPE_26_LOWER'
-        elif pose_model.upper() == 'WHOLE_BODY_WRIST': pose_model = 'COCO_133_WRIST'
-        elif pose_model.upper() == 'WHOLE_BODY': pose_model = 'COCO_133'
-        elif pose_model.upper() == 'BODY': pose_model = 'COCO_17'
-        elif pose_model.upper() == 'HAND': pose_model = 'HAND_21'
-        elif pose_model.upper() == 'FACE': pose_model = 'FACE_106'
-        elif pose_model.upper() == 'ANIMAL': pose_model = 'ANIMAL2D_17'
-        else: pass
-        model = eval(pose_model)
-    except:
-        try: # from Config.toml
-            model = DictImporter().import_(config_dict.get('pose').get(pose_model))[0]
-            if model.id == 'None':
-                model.id = None
-        except:
-            raise NameError('{pose_model} not found in skeletons.py nor in Config.toml')
+    # skeleton model, for the selection of tracked keypoint id
+    mode = config_dict.get('pose', {}).get('mode', 'balanced')
+    model, _, _ = setup_model_class_mode(pose_model, mode, config_dict)
 
     # 2d-pose files selection
     pose_listdirs_names = next(os.walk(pose_dir))[1]

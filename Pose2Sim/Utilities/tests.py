@@ -111,11 +111,11 @@ class TestWorkflow(unittest.TestCase):
         # SINGLE-PERSON   #
         ###################
 
-        project_dir = root_dir.parent / 'Demo_SinglePerson'
-        config_dict = rtoml.load(Path(project_dir) / 'Config.toml')
-
+        # 1. Run step by step
         # lightweight, openvino, cpu
+        project_dir = root_dir.parent / 'Demo_SinglePerson'
         os.chdir(project_dir)
+        config_dict = rtoml.load(Path(project_dir) / 'Config.toml')
         config_dict.get("project").update({"project_dir":project_dir})
         config_dict.get("pose").update({"mode":'lightweight'})
         config_dict.get("pose").update({"display_detection":False})
@@ -131,9 +131,6 @@ class TestWorkflow(unittest.TestCase):
         config_dict.get('kinematics').update({'filter_ik':True})
         config_dict.get('kinematics').update({'ik_filter_type':'acc_minimizing'})
         config_dict.get("filtering").get('acc_minimizing').update({"cut_off_frequency":5})
-        
-
-        # 1. Run step by step
         Pose2Sim.calibration(config_dict)
         Pose2Sim.poseEstimation(config_dict)
         Pose2Sim.synchronization(config_dict)
@@ -145,7 +142,7 @@ class TestWorkflow(unittest.TestCase):
 
 
         # 2. Run all in one go
-        # overwrite pose, balanced, no parallel pose estimation
+        # overwrite pose, lower_body, no parallel pose estimation
         config_dict.get("project").update({"participant_height":1.7})
         config_dict.get("project").update({"frame_rate":60})
         config_dict.get("pose").update({"det_frequency":10})
@@ -164,18 +161,25 @@ class TestWorkflow(unittest.TestCase):
         # MULTI-PERSON     #
         ####################
         
+        # 1. Run step by step
+        # multi-person, ViTPose
         project_dir = root_dir.parent / 'Demo_MultiPerson'
-        config_dict = rtoml.load(Path(project_dir) / 'Config.toml')
-        
-        # Body model with RTMO
         os.chdir(project_dir)
+        config_dict = rtoml.load(Path(project_dir) / 'Config.toml')
         config_dict.get("project").update({"project_dir":project_dir})
         config_dict.get("pose").update({"device":'cpu'})
         config_dict.get("pose").update({"backend":'onnxruntime'})
         config_dict.get("pose").update({"pose_model":'Body'})
-        config_dict.get("pose").update({"mode":"""{'pose_class':'RTMO', 
-                                                'pose_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmo/onnx_sdk/rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211.onnx', 
-                                                'pose_input_size':[640, 640]}"""})
+        config_dict.get("pose").update({"mode":"""{'det_class':'YOLOX',
+                                            'det_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.onnx',
+                                            'det_input_size':[640, 640],
+                                            'pose_class':'ViTPose',
+                                            'pose_model':'https://huggingface.co/JunkyByte/easy_ViTPose/resolve/main/onnx/coco_25/vitpose-b-coco_25.onnx',
+                                            'pose_input_size':[192,256]}"""})
+        # # body model with RTMO
+        # config_dict.get("pose").update({"mode":"""{'pose_class':'RTMO',
+        #                                         'pose_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmo/onnx_sdk/rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211.onnx', 
+        #                                         'pose_input_size':[640, 640]}"""})
         config_dict.get("pose").update({"display_detection":False})
         config_dict.get("pose").update({"run_pose_editor":False})
         config_dict.get("pose").update({"save_video":'none'})
@@ -187,8 +191,6 @@ class TestWorkflow(unittest.TestCase):
         config_dict.get("filtering").update({"save_filt_plots":False})
         config_dict.get('kinematics').update({'use_simple_model':True})
         config_dict.get('kinematics').update({'make_bvh':False})
-        
-        # 1. Run step by step
         Pose2Sim.calibration(config_dict)
         Pose2Sim.poseEstimation(config_dict)
         # Pose2Sim.synchronization(config_dict) # No test for synchronization for multi-person
@@ -212,7 +214,6 @@ class TestWorkflow(unittest.TestCase):
 
         project_dir = '../Demo_Batch'
         os.chdir(project_dir)
-
         Pose2Sim.runAll(do_synchronization=False, do_filtering=False, do_kinematics=False)
 
 

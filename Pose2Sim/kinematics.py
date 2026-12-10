@@ -48,6 +48,7 @@ from Pose2Sim.common import natural_sort_key, euclidean_distance, read_trc, writ
                             add_shoulder_data, add_neck_hip_data, add_smalltoe_data, \
                             best_coords_for_measurements, trimmed_mean, compute_height, get_max_workers
 from Pose2Sim.filtering import filter_all
+from Pose2Sim.poseEstimation import get_model_names
 from Pose2Sim.skeletons import *
 from Pose2Sim.Utilities.osim_to_bvh import export_to_bvh
 
@@ -694,17 +695,8 @@ def kinematics_all(config_dict):
     if use_augmentation: 
         pose_model = 'LSTM'
     else: 
-        pose_model = config_dict.get('pose', {}).get('pose_model', 'Body_with_feet').upper()
-        if pose_model.upper() == 'BODY_WITH_FEET': pose_model = 'HALPE_26'
-        elif pose_model.upper() == 'LOWER_BODY': pose_model = 'HALPE_26_LOWER'
-        elif pose_model.upper() == 'WHOLE_BODY_WRIST': pose_model = 'COCO_133_WRIST'
-        elif pose_model.upper() == 'WHOLE_BODY': pose_model = 'COCO_133'
-        elif pose_model.upper() == 'BODY': pose_model = 'COCO_17'
-        elif pose_model.upper() == 'HAND': pose_model = 'HAND_21'
-        elif pose_model.upper() == 'FACE': pose_model = 'FACE_106'
-        elif pose_model.upper() == 'ANIMAL': pose_model = 'ANIMAL2D_17'
-        # else:
-        #     raise NameError('{pose_model} not found in skeletons.py nor in Config.toml')
+        pose_model = config_dict.get('pose', {}).get('pose_model', 'Body_with_feet')
+        _, pose_model = get_model_names(pose_model) # kinematics setup files follow the skeleton name
     
     # Calculate required markers if not in file and overwrite the file
     for trc_file in trc_files:

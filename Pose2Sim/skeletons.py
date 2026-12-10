@@ -750,8 +750,8 @@ SUPERANIMAL_QUADRUPED_39 = Node("Hip", id=22, children=[ # Tail_base
                         Node("Nose", id=0, children=[
                             Node("UpperJaw", id=1, children=[
                                 Node("LowerJaw", id=2, children=[
-                                    Node("MouthEndRight", id=3),
-                                    Node("MouthEndLeft", id=4),
+                                    Node("RMouthEnd", id=3),
+                                    Node("LMouthEnd", id=4),
                                 ]),
                             ]),
                             Node("REye", id=5, children=[           # Right_eye
