@@ -250,6 +250,9 @@ def setup_model_class_mode(pose_model, mode, config_dict={}):
                         pose_class=pose_class, pose=pose, pose_input_size=pose_input_size)
             logging.info(f"Using model {model_name} with the following custom parameters: {mode}.")
 
+            if pose_class == 'ViTPose' and model_name == 'HALPE_26':
+                logging.warning("ViTPose does not support 'HALPE_26' pose model. Switching to 'COCO_25'.")
+                skeleton_model = eval('COCO_25')
             if pose_class == 'RTMO' and model_name != 'COCO_17':
                 logging.warning("RTMO currently only supports 'Body' pose model. Switching to 'Body'.")
                 skeleton_model = eval('COCO_17')
@@ -994,11 +997,7 @@ def estimate_pose_all(config_dict):
 
             # Sequentially
             else:
-                try:
-                    pose_tracker = setup_pose_tracker(ModelClass, det_frequency, mode, False, backend, device)
-                except Exception as e:
-                    logging.error(f'Error: Pose estimation failed. Check in Config.toml that pose_model and mode are valid. {e}')
-                    raise ValueError(f'Error: Pose estimation failed. Check in Config.toml that pose_model and mode are valid. {e}')
+                pose_tracker = setup_pose_tracker(ModelClass, det_frequency, mode, False, backend, device)
                 for video_path in video_files:
                     pose_tracker.reset()
                     if tracking_mode == 'deepsort':

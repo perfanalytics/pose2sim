@@ -565,7 +565,7 @@ Initial project structure:
 ## Estimate 2D pose
 > _**Estimate 2D pose from images with RTMPose or another pose estimation solution.**_ 
 
-### With RTMPose *(default)*:
+### With RTMPose *(default)*, ViTPose, or RTMO:
 > [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) is a state-of-the-art pose estimation solution that is accurate, fast, flexible, and natively integrated in Pose2Sim.
 
 Open a terminal in your project folder, [activate your environment](#activate-your-environment), and run `ipython`:
@@ -609,6 +609,7 @@ https://github.com/user-attachments/assets/12b0f970-2b8f-4b63-8a17-e196ed164c27
 > [!TIP]
 > #### Use custom detection and pose models
 > - Other than 'lightweight', 'balanced', or 'performance' modes, you can use any other pose estimation models through [RTMLib](https://github.com/Tau-J/rtmlib) (hand, face, animal, or any custom trained models).
+> - In particular, ViTPose is slower but more accurate than RTMPose.
 > - The (optional) detection model, pose model, and input sizes can be written in a dictionary (**within triple quotes**) as shown below. Models can be local paths or URLs, with .onnx or .zip extensions. Make sure the input_sizes are **within square brackets**. 
 > 
 > ```
@@ -619,9 +620,17 @@ https://github.com/user-attachments/assets/12b0f970-2b8f-4b63-8a17-e196ed164c27
 > 'pose_class':'RTMPose',
 > 'pose_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.onnx',
 > 'pose_input_size':[192,256]}"""
+> 
+> # With ViTPose, Body_with_feet, balanced:
+> mode = """{'det_class':'YOLOX',
+> 'det_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.onnx',
+> 'det_input_size':[640, 640],
+> 'pose_class':'ViTPose',
+> 'pose_model':'https://huggingface.co/JunkyByte/easy_ViTPose/resolve/main/onnx/coco_25/vitpose-b-coco_25.onnx',
+> 'pose_input_size':[192,256]}"""
 >
 > # With one-stage RTMO model 
-> # Requires pose_model = 'Body'. Marker augmentation won't work, Kimatic analysis will
+> # Requires pose_model = 'Body'. Marker augmentation won't work, Kinematic analysis will
 > mode = """{'pose_class':'RTMO', 
 > 'pose_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmo/onnx_sdk/rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211.onnx', 
 > 'pose_input_size':[640, 640]}"""
@@ -1083,7 +1092,7 @@ The logs provide detailed statistics:
 > - **Butterworth on speed**: Signal is differenciated, filtered, then integrated back. Preserves sharp movements, but can introduce an offset in the original signal.
 > They can all be tuned with the parameters in your [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file.
 
-> A **Hampel filter** can optionally be applied by setting `reject_outliers` to true. Rejects outliers that are outside of a 95% confidence interal from the median in a sliding window of size 7.
+> A **Hampel filter** can optionally be applied by setting `reject_outliers` to true. Rejects outliers that are outside of a 95% confidence interval from the median in a sliding window of size 7.
 
 > [!TIP]
 > Instead of, or in addition to filtering triangulated trc coordinates, you can also filter angle .mot files after inverse kinematics by setting `filter_ik = true` in your [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml) file.

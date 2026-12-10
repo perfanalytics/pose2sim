@@ -37,7 +37,7 @@ exclude_from_batch = [] # List of trials to be excluded from batch analysis, ['<
 [pose]
 # Pose detection parameters
 pose_model = 'Body_with_feet'  #With RTMLib: 
-                         # - Body_with_feet (default HALPE_26 model), 
+                         # - Body_with_feet (default HALPE_26 model, or COCO_25 with ViTPose), 
                          # - Whole_body_wrist (COCO_133_WRIST: body + feet + 2 hand_points), 
                          # - Whole_body (COCO_133: body + feet + hands), 
                          # - Lower_body (Effectively runs HALPE_26. Later Pose2Sim stages ignore upper-body keypoints, recreate shoulder points: Hip + 0.53 m (Y direction) + 0.1 m (Hip-to-Hip direction)
@@ -53,7 +53,7 @@ pose_model = 'Body_with_feet'  #With RTMLib:
                          #With alphapose: HALPE_26, HALPE_68, HALPE_136, COCO_133
                          #With deeplabcut: SUPERANIMAL_QUADRUPED_39, SUPERANIMAL_TOPVIEWMOUSE_27, CUSTOM. See example at the end of the file
 
-mode = 'balanced' # 'lightweight', 'balanced', 'performance', 
+# mode = 'balanced' # 'lightweight', 'balanced', 'performance', 
                   # or """{dictionary}""" (see below)
 # A dictionary (WITHIN THREE DOUBLE QUOTES) allows you to manually select the person detection (if top_down approach) and/or pose estimation models (see https://github.com/Tau-J/rtmlib). 
 # Models can be local paths or URLs.
@@ -65,6 +65,13 @@ mode = 'balanced' # 'lightweight', 'balanced', 'performance',
 #          'det_input_size':[640, 640],
 #          'pose_class':'RTMPose',
 #          'pose_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.onnx',
+#          'pose_input_size':[192,256]}"""
+# Example with ViTPose, Body_with_feet, balanced:
+# mode = """{'det_class':'YOLOX',
+#          'det_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.onnx',
+#          'det_input_size':[640, 640],
+#          'pose_class':'ViTPose',
+#          'pose_model':'https://huggingface.co/JunkyByte/easy_ViTPose/resolve/main/onnx/coco_25/vitpose-b-coco_25.onnx',
 #          'pose_input_size':[192,256]}"""
 # Example with one-stage RTMO model (Requires pose_model = 'Body'):
 # mode = """{'pose_class':'RTMO', 
@@ -248,7 +255,7 @@ make_c3d = true # save triangulated data in c3d format in addition to trc
 
 
 [filtering]
-reject_outliers = true      # Hampel filter for outlier rejection before other filtering methods. Can be slow. Rejects outliers that are outside of a 95% confidence interal from the median in a sliding window of size 7.
+reject_outliers = true      # Hampel filter for outlier rejection before other filtering methods. Can be slow. Rejects outliers that are outside of a 95% confidence interval from the median in a sliding window of size 7.
 filter = true               # Proceed to further filtering after outlier rejection.
 type = 'butterworth' # butterworth, acc_minimizing, kalman, one_euro, gcv_spline, gaussian, LOESS, median, butterworth_on_speed
 

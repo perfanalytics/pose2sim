@@ -86,6 +86,46 @@ HALPE_26 = Node("Hip", id=19, children=[
 ])
 
 
+'''COCO_25 (full-body without hands, from AlphaPose, MMPose, etc.)
+https://github.com/JunkyByte/easy_ViTPose/blob/main/easy_ViTPose/vit_utils/visualization.py#L11
+https://github.com/JunkyByte/easy_ViTPose'''
+COCO_25 = Node("Hip", id=14, children=[
+    Node("RHip", id=13, children=[
+        Node("RKnee", id=16, children=[
+            Node("RAnkle", id=18, children=[
+                Node("RBigToe", id=22, children=[
+                    Node("RSmallToe", id=23),
+                ]),
+                Node("RHeel", id=24),
+            ]),
+        ]),
+    ]),
+    Node("LHip", id=12, children=[
+        Node("LKnee", id=15, children=[
+            Node("LAnkle", id=17, children=[
+                Node("LBigToe", id=19, children=[
+                    Node("LSmallToe", id=20),
+                ]),
+                Node("LHeel", id=21),
+            ]),
+        ]),
+    ]),
+    Node("Neck", id=5, children=[
+        Node("Nose", id=0),
+        Node("RShoulder", id=7, children=[
+            Node("RElbow", id=9, children=[
+                Node("RWrist", id=11),
+            ]),
+        ]),
+        Node("LShoulder", id=6, children=[
+            Node("LElbow", id=8, children=[
+                Node("LWrist", id=10),
+            ]),
+        ]),
+    ]),
+])
+
+
 '''HALPE_26_LOWER (full-body without hands, from AlphaPose, MMPose, etc.)
 https://github.com/MVIG-SJTU/AlphaPose/blob/master/docs/MODEL_ZOO.md
 https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose'''
