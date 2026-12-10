@@ -39,6 +39,9 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import cv2
+from anytree import PreOrderIter
+from Pose2Sim import skeletons
+from Pose2Sim.poseEstimation import setup_model_class_mode
 from Pose2Sim.Utilities import pose_editor_checks
 try:
     import Pose2Sim.Utilities.pose_editor_tips as tips
@@ -71,6 +74,8 @@ def main():
     parser.add_argument('-p', '--pose2sim_folder', required=False,
                         help='Pose2Sim trial folder. The most processed keypoint folder is '
                              'opened (pose-associated, then pose-sync, then pose).')
+    parser.add_argument('-s', '--stage', required=False, choices=POSE_ORDER,
+                        help='Which keypoint folder to work on among "pose-associated", "pose-sync", "pose". By default, the most processed one is opened.')
     parser.add_argument('-i', '--pose_folder', required=False,
                         help='pose, pose-sync, or pose-associated folder to open directly.')
     parser.add_argument('-m', '--message', required=False, action='store_true', help='Let the user know they can safely close this window.')
@@ -80,218 +85,109 @@ def main():
 # ===========================================================================
 # Skeletons: names, lines to draw, left and right
 # ===========================================================================
-# Pose2Sim's pose models (pose_model) and their skeleton in
-# Pose2Sim/skeletons.py.
-MODEL_ALIASES = {
-    "BODY_WITH_FEET": "HALPE_26", "LOWER_BODY": "HALPE_26",
-    "HALPE_26_LOWER": "HALPE_26",
-    "WHOLE_BODY": "COCO_133", "WHOLE_BODY_WRIST": "COCO_133",
-    "COCO_133_WRIST": "COCO_133",
-    "BODY": "COCO_17", "HAND": "HAND_21", "FACE": "FACE_106",
-    "ANIMAL": "ANIMAL2D_17",
-}
-# When nothing tells the model, the number of points written per person.
-MODEL_BY_COUNT = {26: "HALPE_26", 25: "BODY_25", 17: "COCO_17", 133: "COCO_133",
-                  21: "HAND_21", 106: "FACE_106", 136: "HALPE_136", 68: "HALPE_68",
-                  39: "SUPERANIMAL_QUADRUPED_39", 27: "SUPERANIMAL_TOPVIEWMOUSE_27"}
-
-HALPE_26_NAMES = (
-    "Nose", "LEye", "REye", "LEar", "REar",
-    "LShoulder", "RShoulder", "LElbow", "RElbow", "LWrist", "RWrist",
-    "LHip", "RHip", "LKnee", "RKnee", "LAnkle", "RAnkle",
-    "Head", "Neck", "Hip",
-    "LBigToe", "RBigToe", "LSmallToe", "RSmallToe", "LHeel", "RHeel",
-)
-HALPE_26_LINKS = (
-    (19, 12), (12, 14), (14, 16), (16, 21), (21, 23), (16, 25),
-    (19, 11), (11, 13), (13, 15), (15, 20), (20, 22), (15, 24),
-    (19, 18), (18, 17), (17, 0),
-    (18, 6), (6, 8), (8, 10), (18, 5), (5, 7), (7, 9),
-    (0, 1), (0, 2), (1, 3), (2, 4),
-)
-HALPE_26_LEFT = (1, 3, 5, 7, 9, 11, 13, 15, 20, 22, 24)
-HALPE_26_RIGHT = (2, 4, 6, 8, 10, 12, 14, 16, 21, 23, 25)
-
-COCO_17_NAMES = HALPE_26_NAMES[:17]
-COCO_17_LINKS = ((0, 1), (0, 2), (1, 3), (2, 4), (5, 6), (5, 7), (7, 9),
-                 (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13),
-                 (13, 15), (12, 14), (14, 16))
-
-BODY_25_NAMES = (
-    "Nose", "Neck", "RShoulder", "RElbow", "RWrist", "LShoulder", "LElbow",
-    "LWrist", "MidHip", "RHip", "RKnee", "RAnkle", "LHip", "LKnee", "LAnkle",
-    "REye", "LEye", "REar", "LEar", "LBigToe", "LSmallToe", "LHeel",
-    "RBigToe", "RSmallToe", "RHeel",
-)
-BODY_25_LINKS = ((1, 0), (1, 2), (2, 3), (3, 4), (1, 5), (5, 6), (6, 7),
-                 (1, 8), (8, 9), (9, 10), (10, 11), (11, 22), (22, 23),
-                 (11, 24), (8, 12), (12, 13), (13, 14), (14, 19), (19, 20),
-                 (14, 21), (0, 15), (0, 16), (15, 17), (16, 18))
-BODY_25_LEFT = (5, 6, 7, 12, 13, 14, 16, 18, 19, 20, 21)
-BODY_25_RIGHT = (2, 3, 4, 9, 10, 11, 15, 17, 22, 23, 24)
-
-# Complete tables: every point of the file gets its name and line, even those
-# Pose2Sim does not triangulate.
-DRAWN = {
-    "HALPE_26": (HALPE_26_NAMES, HALPE_26_LINKS),
-    "COCO_17": (COCO_17_NAMES, COCO_17_LINKS),
-    "BODY_25": (BODY_25_NAMES, BODY_25_LINKS),
-}
-
-_SIDE_PREFIX = re.compile(r"^([LR])(?=[A-Z])")               # LShoulder
-_SIDE_INFIX = re.compile(r"(?<=[a-z])([LR])(?=\d*$)")        # EyebrowL3
-_SIDE_WORD = re.compile(r"(?i)^(left|right)(?=[_ A-Z])")      # left_eye
+# Only the points listed in the skeleton of the pose model (skeletons.py, or
+# Config.toml for custom models) are shown and checked.
+DEFAULT_MODEL = "HALPE_26"
 
 
-def side_of(name):
-    """'L', 'R' or '' from a keypoint name."""
-    for rx in (_SIDE_PREFIX, _SIDE_INFIX):
-        m = rx.search(name or "")
-        if m:
-            return m.group(1)
-    m = _SIDE_WORD.search(name or "")
-    return m.group(1)[0].upper() if m else ""
-
-
-def mirror_name(name):
-    """The name of the same point on the other side (LHeel -> RHeel)."""
-    swap = {"L": "R", "R": "L", "left": "right", "right": "left",
-            "Left": "Right", "Right": "Left", "LEFT": "RIGHT", "RIGHT": "LEFT"}
-    for rx in (_SIDE_PREFIX, _SIDE_INFIX, _SIDE_WORD):
-        m = rx.search(name or "")
-        if m:
-            return name[:m.start(1)] + swap[m.group(1)] + name[m.end(1):]
-    return None
-
-
-def lr_partners(names):
-    """{index: index of the same point on the other side}."""
-    where = {n: i for i, n in enumerate(names)}
-    out = {}
-    for i, n in enumerate(names):
-        j = where.get(mirror_name(n))
-        if j is not None and j != i:
-            out[i] = j
-    return out
-
-
-def normalise_model(name):
-    key = str(name or "").strip().upper()
-    return MODEL_ALIASES.get(key, key)
-
-
-class _TreeNode:
-    """A skeleton node read from a Config.toml (custom models)."""
-    def __init__(self, entry):
-        self.name = str(entry.get("name", ""))
-        raw = entry.get("id")
-        self.id = None if raw in (None, "None", "") else int(raw)
-        self.children = [_TreeNode(c) for c in entry.get("children", []) or []]
-
-
-def pose2sim_tree(model, config=None):
-    """The skeleton tree of a model (skeletons.py, or the custom one of
-    Config.toml), or None.
+def resolve_skeleton(model, config=None):
+    """The skeleton of a pose model and mode, as poseEstimation.py picks it, or
+    None if the model is unknown.
     """
+    mode = ((config or {}).get("pose") or {}).get("mode", "balanced")
     try:
-        from Pose2Sim import skeletons
-        root = getattr(skeletons, model, None)
-        if root is not None and hasattr(root, "children"):
-            return root
-    except Exception:
-        pass
-    pose = (config or {}).get("pose") or {}
-    for key, value in pose.items():
-        if key.upper() == model and isinstance(value, list) and value \
-                and isinstance(value[0], dict):
-            return _TreeNode(value[0])
-    return None
+        return setup_model_class_mode(model, mode, config or {})[0]
+    except Exception as exc:
+        print(f"Warning: no skeleton for pose_model {model!r}: {exc}")
+        return None
 
 
-def _walk(node):
-    yield node
-    for child in getattr(node, "children", ()) or ():
-        yield from _walk(child)
+def skeleton_name(tree):
+    """The name of a skeleton defined in skeletons.py, or ''."""
+    return next((name for name, value in vars(skeletons).items()
+                 if value is tree and name.isupper()), "")
 
 
 def tree_names(root):
     """{id: name} of the points of a skeleton tree."""
+    return {int(node.id): node.name for node in PreOrderIter(root)
+            if node.id not in (None, "None")}
+
+
+def lr_partners(names):
+    """{index: index of the same point on the other side}: two names that only
+    differ by one L/R letter (LHeel and RHeel, EyebrowL3 and EyebrowR3).
+    """
+    where = {n: i for i, n in enumerate(names)}
     out = {}
-    for node in _walk(root):
-        if getattr(node, "id", None) is not None:
-            out[int(node.id)] = node.name
+    for i, name in enumerate(names):
+        for k, letter in enumerate(name):
+            if letter in "LR":
+                other = name[:k] + ("R" if letter == "L" else "L") + name[k + 1:]
+                if other in where:
+                    out[i] = where[other]
+                    break
     return out
 
 
 def tree_links(root, names):
     """Lines between the points of `names`, following the skeleton tree; nodes
-    that are not points are bridged.
+    that are not points are bridged, left with right.
     """
     where = {n: i for i, n in enumerate(names)}
+    partners = {names[i]: names[j] for i, j in lr_partners(names).items()}
     links = set()
 
+    def side(name):                                      # 'L', 'R' or ''
+        other = partners.get(name)
+        return "" if other is None else ("L" if name < other else "R")
+
     def reps(node):
+        """The names of the first points at or below `node`."""
         if node.name in where:
             return [node.name]
-        out = []
-        for child in getattr(node, "children", ()) or ():
-            out += reps(child)
-        return out
+        return [r for child in node.children for r in reps(child)]
 
     def add(a, b):
         if a in where and b in where and a != b:
             links.add(tuple(sorted((where[a], where[b]))))
 
-    for node in _walk(root):
-        children = list(getattr(node, "children", ()) or ())
+    for node in PreOrderIter(root):
         if node.name in where:
-            for child in children:
+            for child in node.children:
                 for r in reps(child):
                     add(node.name, r)
             continue
-        tops = [r for child in children for r in reps(child)]
-        for r in tops:                                   # left with right
-            add(r, mirror_name(r) or "")
-        for child in children:
-            if child.name in where:
-                continue
-            below = reps(child)
-            for r in [c.name for c in children if c.name in where]:
-                for b in below:
-                    if side_of(r) and side_of(r) == side_of(b):
-                        add(r, b)
+        points = [c.name for c in node.children if c.name in where]
+        if node is root:                                 # BODY_25B: Neck with hips
+            for centre in node.children:
+                if centre.name in points and not side(centre.name) \
+                        and any(side(c.name) for c in centre.children):
+                    for point in points:
+                        if side(point):
+                            add(centre.name, point)
+        for child in node.children:
+            for r in reps(child):
+                add(r, partners.get(r))
+                if child.name not in where:
+                    for point in points:
+                        if side(point) and side(point) == side(r):
+                            add(point, r)
     return tuple(sorted(links))
 
 
-def skeleton_for(n_keypoints, model=None, names=None, config=None):
-    """Names, lines, left points and right points of the points in a file."""
-    model = normalise_model(model) if model else MODEL_BY_COUNT.get(int(n_keypoints), "")
-    tree = pose2sim_tree(model, config) if model else None
-    table_names, table_links = DRAWN.get(model, ((), ()))
-    if names is None:
-        known = tree_names(tree) if tree is not None else {}
-        names = []
-        for i in range(int(n_keypoints)):
-            if i < len(table_names):
-                names.append(table_names[i])
-            else:
-                names.append(known.get(i, f"kp{i}"))
-        names = tuple(names)
-    names = tuple(names)
-    if table_links and tuple(names[:len(table_names)]) == tuple(table_names):
-        links = table_links
-    elif table_links:
-        where = {n: i for i, n in enumerate(names)}
-        links = tuple((where[table_names[a]], where[table_names[b]])
-                      for a, b in table_links
-                      if table_names[a] in where and table_names[b] in where)
-    elif tree is not None:
-        links = tree_links(tree, names)
-    else:
-        links = ()
-    left = tuple(i for i, n in enumerate(names) if side_of(n) == "L")
-    right = tuple(i for i, n in enumerate(names) if side_of(n) == "R")
-    return names, links, left, right
+def skeleton_from_tree(tree, n_keypoints):
+    """Names of the points of a file, indices of those in the skeleton, lines,
+    left points and right points. Without a skeleton, every point is listed.
+    """
+    known = tree_names(tree) if tree is not None else {}
+    names = tuple(known.get(i, f"kp{i}") for i in range(int(n_keypoints)))
+    listed = tuple(i for i in range(len(names)) if tree is None or i in known)
+    links = tree_links(tree, names) if tree is not None else ()
+    partners = lr_partners(names)
+    left = tuple(i for i, j in partners.items() if names[i] < names[j])
+    right = tuple(i for i, j in partners.items() if names[i] > names[j])
+    return names, listed, links, left, right
 
 
 def project_config(folder):
@@ -359,11 +255,15 @@ def has_keypoints(directory):
     return bool(frame_files(directory))
 
 
-def find_pose_folders(root):
-    """Keypoint folders under a project, best one per trial."""
+def find_pose_folders(root, stage=None):
+    """Keypoint folders under a project, one per trial: the requested stage,
+    or the most processed one.
+    """
     root = Path(root)
+    if stage and root.name in POSE_ORDER:     # a pose folder: search its trial
+        root = root.parent
     found = []
-    for name in POSE_ORDER:
+    for name in ((stage,) if stage else POSE_ORDER):
         for d in root.rglob(name):
             if d.is_dir() and "backup" not in str(d):
                 if any(has_keypoints(s) for s in d.iterdir() if s.is_dir()):
@@ -946,8 +846,9 @@ class PoseCorrectionApp:
     DEFAULT_SORT = "Most suspect"
     MAX_LISTED = 2000            # rows shown in the suspect list
 
-    def __init__(self, root, pose_dir=None, project_dir=None):
+    def __init__(self, root, pose_dir=None, project_dir=None, stage=None):
         self.root = root
+        self.stage = stage
         self.root.title("Pose2Sim Keypoint Correction Tool")
 
         self.root.grid_columnconfigure(0, weight=0)   # control panel
@@ -960,9 +861,12 @@ class PoseCorrectionApp:
         self.frame_index = 0
         self.keypoint = 0
         self.active_cam = 0
-        self.names, self.links, self.left, self.right = skeleton_for(26)
+        self.names, self.listed, self.links, self.left, self.right = \
+            skeleton_from_tree(resolve_skeleton(DEFAULT_MODEL), 26)
         self.partners = lr_partners(self.names)
-        self.model = "HALPE_26"
+        self.model = DEFAULT_MODEL
+        self.model_default = False
+        self.model_mismatch = False
         self.reference_cm = self.ASSUMED_HEIGHT_CM
 
         self.views = []          # one dict per camera: canvas, transform, video
@@ -1004,7 +908,7 @@ class PoseCorrectionApp:
 
     def open_project_path(self, path):
         path = Path(path)
-        if path.is_dir() and path.name in POSE_ORDER:
+        if (path.is_dir() and path.name in POSE_ORDER and self.stage in (None, path.name)):
             self.load_folder(path)
         else:
             self.open_found(path)     # picker if several trials, message if none
@@ -1260,7 +1164,7 @@ class PoseCorrectionApp:
         ttk.Button(head, text="Clear", width=6,
                    command=self.clear_plot_points).pack(side="right")
         self.plot_add = ttk.Combobox(head, state="readonly", width=14,
-                                     values=list(self.names))
+                                     values=[self.names[i] for i in self.listed])
         self.plot_add.set("Add a point")
         self.plot_add.pack(side="right", padx=(0, 4))
         self.plot_add.bind("<<ComboboxSelected>>", self.add_plot_point)
@@ -1345,11 +1249,13 @@ class PoseCorrectionApp:
         self.open_found(path)
 
     def open_found(self, path):
-        found = find_pose_folders(path)
+        found = find_pose_folders(path, self.stage)
         if not found:
+            what = f"'{self.stage}' folder" if self.stage else "pose folder"
             messagebox.showinfo(
-                "Nothing to correct", 
-                f"Select either a Pose2Sim project folder or a pose folder.\nNot found at {path}.\nRun pose estimation if not done yet.")
+                "Nothing to correct",
+                f"No {what} with keypoints found at {path}.\n"
+                f"Check that the corresponding Pose2Sim step has been run.")
             return
         if len(found) == 1:
             self.load_folder(found[0])
@@ -1380,7 +1286,7 @@ class PoseCorrectionApp:
     def load_folder(self, pose_dir):
         pose_dir = Path(pose_dir)
         ahead = self.shadowing(pose_dir)
-        if ahead:
+        if ahead and pose_dir.name != self.stage:
             names = ", ".join(d.name for d in ahead)
             if messagebox.askyesno(
                     "This folder would be ignored",
@@ -1401,10 +1307,14 @@ class PoseCorrectionApp:
         self.pose_dir = pose_dir
         self.set_model()
         self.frame_index = 0
-        self.keypoint = 0
+        self.keypoint = self.listed[0] if self.listed else 0
         self.active_cam = 0
+        self.plot_extra = []
 
-        self.root.title(f"Pose2Sim Keypoint Correction  ·  {self.folder_text()}")
+        title = f"Pose2Sim Keypoint Correction  ·  {self.folder_text()}"
+        if ahead and pose_dir.name == self.stage:
+            title += f"  ·  WARNING: triangulation reads {ahead[0].name} instead"
+        self.root.title(title)
         self.person_combo.configure(
             values=[str(i + 1) for i in range(max(seq.max_people, 1))])
         self.person_var.set("1")
@@ -1419,7 +1329,11 @@ class PoseCorrectionApp:
         self.measure_heights()
         self.build_camera_views()
         self.show_frame(0)
-        model = f" ({self.model})" if self.model else ""
+        model = f" ({self.model})"
+        if self.model_default:
+            model += " (default: set pose_model in Config.toml)"
+        if self.model_mismatch:
+            model += " (does not match the files: check pose_model and mode)"
         self.status_text.set(
             f"{seq.n_cameras} camera(s) · {seq.n_frames} frames · "
             f"{seq.n_keypoints} keypoints{model} · drag a point to fix it")
@@ -1427,26 +1341,23 @@ class PoseCorrectionApp:
         self.refresh_corrections()
 
     def set_model(self):
-        """Names, lines and sides of the points, from the pose model or the number of points.
+        """Names, lines and sides of the points, from the pose model of
+        Config.toml, or from the default model.
         """
         seq = self.seq
         _path, config = project_config(seq.root)
-        configured = normalise_model((config.get("pose") or {}).get("pose_model", "")) \
-            if config else ""
-        counts = {"HALPE_26": 26, "COCO_17": 17, "BODY_25": 25, "COCO_133": 133,
-                  "HAND_21": 21, "FACE_106": 106, "ANIMAL2D_17": 17}
-        model = configured
-        names = None
-        if model in counts and counts[model] != seq.n_keypoints:
-            model = ""                  # the files were not written by that model
-        if not model:
-            model = MODEL_BY_COUNT.get(seq.n_keypoints, "")
-        self.names, self.links, self.left, self.right = skeleton_for(
-            seq.n_keypoints, model or None, names, config)
+        configured = (config.get("pose") or {}).get("pose_model", "")
+        self.model_default = not configured
+        model = configured or DEFAULT_MODEL
+        tree = resolve_skeleton(model, config)
+        self.names, self.listed, self.links, self.left, self.right = \
+            skeleton_from_tree(tree, seq.n_keypoints)
         self.partners = lr_partners(self.names)
-        self.model = model
-        self.reference_cm = self.REFERENCE_CM.get(model, self.ASSUMED_HEIGHT_CM)
-        pose_editor_checks.EXTENT = "largest" if model in self.REFERENCE_CM else "vertical"
+        self.model = skeleton_name(tree) or model
+        self.model_mismatch = (tree is None
+                               or max(tree_names(tree), default=-1) >= seq.n_keypoints)
+        self.reference_cm = self.REFERENCE_CM.get(self.model, self.ASSUMED_HEIGHT_CM)
+        pose_editor_checks.EXTENT = "largest" if self.model in self.REFERENCE_CM else "vertical"
         pose_editor_checks.HEIGHT_NAMES = list(self.names)
 
     @staticmethod
@@ -1607,7 +1518,7 @@ class PoseCorrectionApp:
             return -1, 1e9
         pts = self.seq.frame(view["index"], self.frame_index)
         best, best_d = -1, 1e9
-        for i in range(len(pts)):
+        for i in self.listed:
             if pts[i, 2] <= 0 and pts[i, 0] == 0 and pts[i, 1] == 0:
                 continue
             x, y = self.to_screen(view, pts[i, 0], pts[i, 1])
@@ -1813,7 +1724,7 @@ class PoseCorrectionApp:
                 c.create_line(xa, ya, xb, yb, fill=colour, width=width,
                               capstyle="round")
 
-        for i in range(len(pts)):
+        for i in self.listed:
             if not present[i]:
                 continue
             if not self.show_all_points.get() and i != self.keypoint:
@@ -2116,7 +2027,7 @@ class PoseCorrectionApp:
             return
         self.plot_title.configure(
             text=f"Trajectory of {self.names[kp]} in {self.seq.cam_names[cam]}")
-        self.plot_add.configure(values=list(self.names))
+        self.plot_add.configure(values=[self.names[i] for i in self.listed])
         t0, t1 = self.plot_range()
         left, right, top, bottom, gap = 54, 10, 8, 16, 10
         lane_h = (h - top - bottom - gap) / 2
@@ -2757,7 +2668,7 @@ class PoseCorrectionApp:
             xy = block[:, :, :2]
             present = (conf > 0) & ~((xy[:, :, 0] == 0) & (xy[:, :, 1] == 0))
 
-            for kp in range(self.seq.n_keypoints):
+            for kp in self.listed:
                 column = present[:, kp]
                 if column.sum() < 3:
                     continue
@@ -3096,7 +3007,7 @@ def contiguous(indices, gap=0):
     return list(zip(starts.tolist(), ends.tolist()))
 
 
-def pose_editor_func(pose_folder=None, pose2sim_folder=None, message=False):
+def pose_editor_func(pose_folder=None, pose2sim_folder=None, message=False, stage=None):
     '''
     Manually correct the 2D keypoints produced by pose estimation, before
     they are triangulated.
@@ -3106,7 +3017,7 @@ def pose_editor_func(pose_folder=None, pose2sim_folder=None, message=False):
         OR pose_editor.pose_editor_func(pose2sim_folder=r'<project_folder>')
         OR pose_editor
         OR pose_editor -i <pose_folder>
-        OR pose_editor -p <pose2sim_folder>
+        OR pose_editor -p <pose2sim_folder> -s pose-sync
     '''
 
     if isinstance(pose_folder, dict):      # arguments from the command line
@@ -3115,8 +3026,13 @@ def pose_editor_func(pose_folder=None, pose2sim_folder=None, message=False):
         pose2sim_folder = args.get('pose2sim_folder')
         message = args.get('message', False)
     
+    if stage not in (None, *POSE_ORDER):
+        raise ValueError(f"stage must be one of {POSE_ORDER}, not {stage!r}")
+    if stage and pose_folder:     # look for the requested stage from there
+        pose2sim_folder, pose_folder = pose2sim_folder or pose_folder, None
+
     root = tk.Tk()
-    app = PoseCorrectionApp(root, pose_folder, pose2sim_folder)
+    app = PoseCorrectionApp(root, pose_folder, pose2sim_folder, stage)
     
     favicon_path = Path(__file__).resolve().parents[2] / "Content" / "website" / "Pose2Sim_favicon.ico"
     icon = ImageTk.PhotoImage(Image.open(favicon_path))

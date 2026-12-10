@@ -53,7 +53,7 @@ pose_model = 'Body_with_feet'  #With RTMLib:
                          #With alphapose: HALPE_26, HALPE_68, HALPE_136, COCO_133
                          #With deeplabcut: SUPERANIMAL_QUADRUPED_39, SUPERANIMAL_TOPVIEWMOUSE_27, CUSTOM. See example at the end of the file
 
-# mode = 'balanced' # 'lightweight', 'balanced', 'performance', 
+mode = 'balanced' # 'lightweight', 'balanced', 'performance', 
                   # or """{dictionary}""" (see below)
 # A dictionary (WITHIN THREE DOUBLE QUOTES) allows you to manually select the person detection (if top_down approach) and/or pose estimation models (see https://github.com/Tau-J/rtmlib). 
 # Models can be local paths or URLs.

@@ -257,7 +257,6 @@ def setup_model_class_mode(pose_model, mode, config_dict={}):
             ModelClass = partial(Custom,
                         det_class=det_class, det=det, det_input_size=det_input_size,
                         pose_class=pose_class, pose=pose, pose_input_size=pose_input_size)
-            logging.info(f"Using model {model_name} with the following custom parameters: {mode}.")
 
             if pose_class == 'ViTPose' and model_name == 'HALPE_26':
                 logging.warning("ViTPose does not support 'HALPE_26' pose model. Switching to 'COCO_25'.")
@@ -1045,4 +1044,4 @@ def estimate_pose_all(config_dict):
 
     if run_pose_editor:
         from Pose2Sim.Utilities import pose_editor
-        pose_editor.pose_editor_func(pose2sim_folder=project_dir, message=True)
+        pose_editor.pose_editor_func(pose2sim_folder=project_dir, message=True, stage='pose')

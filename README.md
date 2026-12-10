@@ -568,7 +568,7 @@ Initial project structure:
 ### With RTMPose *(default)*, ViTPose, or RTMO:
 > [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) is a state-of-the-art, CNN-based pose estimation solution that is fast and accurate, but weaker under occlusions.\
 > [ViTPose](https://github.com/vitae-transformer/vitpose) is transformer-based and is often (not always) more accurate and robust to occlusions, but slower. See [here](#use-custom-detection-and-pose-models) to use it.\
-> [RTMO](https://github.com/open-mmlab/mmpose/discussions/3135) is faster in crowded scenes, but less accurate and feet points are not detected.
+> [RTMO](https://github.com/open-mmlab/mmpose/discussions/3135) does detection and pose estimation in one single stage. It is faster in crowded scenes, but less accurate and feet points are not detected.
 
 Open a terminal in your project folder, [activate your environment](#activate-your-environment), and run `ipython`:
 
