@@ -174,7 +174,7 @@ class TestWorkflow(unittest.TestCase):
                                             'det_model':'https://huggingface.co/datasets/DavidPagnon/rtmlib_models/resolve/main/mmpose/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.onnx',
                                             'det_input_size':[640, 640],
                                             'pose_class':'ViTPose',
-                                            'pose_model':'https://huggingface.co/JunkyByte/easy_ViTPose/resolve/main/onnx/coco_25/vitpose-b-coco_25.onnx',
+                                            'pose_model':'https://huggingface.co/JunkyByte/easy_ViTPose/resolve/main/onnx/coco_25/vitpose-s-coco_25.onnx',
                                             'pose_input_size':[192,256]}"""})
         # # body model with RTMO
         # config_dict.get("pose").update({"mode":"""{'pose_class':'RTMO',
