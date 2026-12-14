@@ -32,9 +32,9 @@ Please visit the website! (after leaving a **⭐star⭐**! 😇)
 
 https://github.com/user-attachments/assets/51a9c5a1-a168-4747-9f99-b0670927df95
 
-**`Pose2Sim` provides a workflow for 3D markerless kinematics (human or animal), as an alternative to traditional marker-based MoCap methods.**
+**`Pose2Sim` is a collaborative 3D markerless motion capture tool for human and animal movement, made for clinicians, researchers, 3D animators, and sports coaches alike.**
 
-**Pose2Sim** is free and open-source, requiring low-cost hardware but with research-grade accuracy and production-grade robustness. It gives maximum control over clearly explained parameters. It also respects data privacy and GDPR rules since it runs locally. Any combination of phones, webcams, or GoPros can be used with fully clothed subjects, so it is particularly adapted to the sports field, the doctor's office, or for outdoor 3D animation capture.
+**Pose2Sim** is free and open-source, requiring low-cost hardware while achieving research-grade accuracy and robust performance. It offers extensive control over clearly documented parameters. It also respects data privacy and GDPR rules by running locally. Any combination of phones, webcams, or consumer cameras can be used with fully clothed subjects, making it particularly adapted to the sports field, the doctor's office, or for outdoor 3D animation capture. It is continuously improved through community contributions.
 
 <br>
 
@@ -938,7 +938,7 @@ If you already have a calibration file, set `calibration_type` type to `convert`
 > They need to be recalculated every time a camera is moved. Several methods are available, using known scene coordinates, a static board or a moving board, or pose estimation keypoints.
 
 > [!IMPORTANT]
-> Extrinsic calibration error should be below 1 cm, but depending on your application, results will still be potentially acceptable up to 2.5 cm.
+> Extrinsic calibration error should be below 1 cm, but depending on your application, results will still be potentially acceptable up to 2.5 cm. Note that what ultimately matters is the triangulation error. If you calibrate a large volume, your calibration errors may be relatively large; but as long as the resulting triangulation errors are low, this is all you need to care about.
 
 </br>
 
