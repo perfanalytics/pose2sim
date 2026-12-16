@@ -775,7 +775,7 @@ def filter1d(col, config_dict, filter_type, frame_rate):
         'loess': loess_filter_1d, 
         'median': median_filter_1d
         }
-    filter_fun = filter_mapping[filter_type]
+    filter_fun = filter_mapping[str(filter_type).lower()]
     
     # Filter column
     col_filtered = filter_fun(config_dict, frame_rate, col)
@@ -798,7 +798,7 @@ def recap_filter3d(config_dict, output_path):
     save_plots = config_dict.get('filtering', {}).get('save_filt_plots', True)
     do_filter = config_dict.get('filtering', {}).get('filter', True)
     reject_outliers = config_dict.get('filtering', {}).get('reject_outliers', False)
-    filter_type = config_dict.get('filtering', {}).get('type', 'butterworth')
+    filter_type = str(config_dict.get('filtering', {}).get('type', 'butterworth')).lower() # 'LOESS' is the documented spelling
     filter_ik = config_dict.get('filtering', {}).get('filter_ik', False)
     plots_output_dir = Path(kinematics_dir) / 'filtering_plots' if filter_ik else Path(pose3d_dir) / 'filtering_plots_ik'
     kalman_filter_trustratio = int(config_dict.get('filtering', {}).get('kalman', {}).get('trust_ratio', 500))
@@ -870,7 +870,7 @@ def filter_all(config_dict):
     save_plots = config_dict.get('filtering', {}).get('save_filt_plots', True)
     do_filter = config_dict.get('filtering', {}).get('filter', True)
     reject_outliers = config_dict.get('filtering', {}).get('reject_outliers', False)
-    filter_type = config_dict.get('filtering', {}).get('type', 'butterworth')
+    filter_type = str(config_dict.get('filtering', {}).get('type', 'butterworth')).lower() # 'LOESS' is the documented spelling
     make_c3d = config_dict.get('filtering', {}).get('make_c3d', True)
     
     filter_ik = config_dict.get('temp_filter_ik', False) # only applied when run from Pose2Sim.kinematics()
