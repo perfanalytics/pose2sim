@@ -48,7 +48,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--intrinsic_file', required = True, help='EasyMocap intrinsic .yml calibration file')
     parser.add_argument('-e', '--extrinsic_file', required = True, help='EasyMocap extrinsic .yml calibration file')
-    parser.add_argument('-t', '--toml_file', required=False, help='OpenCV .toml output calibration file')
+    parser.add_argument('-t', '-o', '--toml_file', required=False, help='OpenCV .toml output calibration file')
     args = vars(parser.parse_args())
     
     calib_easymocap_to_toml_func(args)
@@ -142,8 +142,8 @@ def calib_easymocap_to_toml_func(*args):
         OR calib_yml_to_toml -i intrinsic_yml_file -e extrinsic_yml_file -o output_toml_file
     '''
     try:
-        intrinsic_path = Path(args[0].get('intrinsic_file').resolve()) # invoked with argparse
-        extrinsic_path = Path(args[0].get('extrinsic_file').resolve())
+        intrinsic_path = Path(args[0].get('intrinsic_file')).resolve() # invoked with argparse
+        extrinsic_path = Path(args[0].get('extrinsic_file')).resolve()
         if args[0]['toml_file'] == None:
             toml_path = Path(intrinsic_path).parent / 'Calib.toml'
         else:
