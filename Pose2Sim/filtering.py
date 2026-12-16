@@ -526,7 +526,7 @@ def butterworth_filter_1d(config_dict, frame_rate, col):
     INPUT:
     - col: numpy array
     - order: int
-    - cutoff: int
+    - cutoff: float, in Hz
     - frame_rate: int
 
     OUTPUT:
@@ -535,7 +535,7 @@ def butterworth_filter_1d(config_dict, frame_rate, col):
 
     type = 'low' #config_dict.get('filtering', {}).get('butterworth', {}).get('type')
     order = int(config_dict.get('filtering', {}).get('butterworth', {}).get('order', 4))
-    cutoff = int(config_dict.get('filtering', {}).get('butterworth', {}).get('cut_off_frequency', 6))    
+    cutoff = float(config_dict.get('filtering', {}).get('butterworth', {}).get('cut_off_frequency', 6))
 
     b, a = signal.butter(order/2, cutoff/(frame_rate/2), type, analog = False) 
     padlen = 3 * max(len(a), len(b))
@@ -569,7 +569,7 @@ def butterworth_on_speed_filter_1d(config_dict, frame_rate, col):
 
     type = 'low' # config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('type')
     order = int(config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('order', 4))
-    cutoff = int(config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('cut_off_frequency', 10))
+    cutoff = float(config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('cut_off_frequency', 10))
 
     b, a = signal.butter(order/2, cutoff/(frame_rate/2), type, analog = False)
     padlen = 3 * max(len(a), len(b))
@@ -606,7 +606,7 @@ def gaussian_filter_1d(config_dict, frame_rate, col):
     - col_filtered: Filtered pandas dataframe column
     '''
 
-    gaussian_filter_sigma_kernel = int(config_dict.get('filtering').get('gaussian').get('sigma_kernel'))
+    gaussian_filter_sigma_kernel = float(config_dict.get('filtering').get('gaussian').get('sigma_kernel'))
 
     col_filtered = gaussian_filter1d(col, gaussian_filter_sigma_kernel)
 
@@ -807,7 +807,7 @@ def recap_filter3d(config_dict, output_path):
     accminimizing_filter_cutoff = float(config_dict.get("filtering", {}).get("acc_minimizing", {}).get("cut_off_frequency", 6.0))
     butterworth_filter_type = 'low' # config_dict.get('filtering', {}).get('butterworth', {}).get('type')
     butterworth_filter_order = int(config_dict.get('filtering', {}).get('butterworth', {}).get('order', 4))
-    butterworth_filter_cutoff = int(config_dict.get('filtering', {}).get('butterworth', {}).get('cut_off_frequency', 6))
+    butterworth_filter_cutoff = float(config_dict.get('filtering', {}).get('butterworth', {}).get('cut_off_frequency', 6))
     gcv_filter_cutoff = config_dict.get('filtering', {}).get('gcv_spline', {}).get('cut_off_frequency', 'auto')
     gcv_filter_smoothing_factor = float(config_dict.get('filtering', {}).get('gcv_spline', {}).get('smoothing_factor', 1.0))
     one_euro_filter_1d_min_cutoff = config_dict.get('filtering', {}).get('one_euro', {}).get('cut_off_frequency', 2.5)
@@ -815,8 +815,8 @@ def recap_filter3d(config_dict, output_path):
     one_euro_filter_1d_d_cutoff = config_dict.get('filtering', {}).get('one_euro', {}).get('d_cut_off_frequency', 1.0)
     butter_speed_filter_type = 'low' # config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('type')
     butter_speed_filter_order = int(config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('order', 4))
-    butter_speed_filter_cutoff = int(config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('cut_off_frequency', 10))
-    gaussian_filter_sigma_kernel = int(config_dict.get('filtering', {}).get('gaussian', {}).get('sigma_kernel', 1))
+    butter_speed_filter_cutoff = float(config_dict.get('filtering', {}).get('butterworth_on_speed', {}).get('cut_off_frequency', 10))
+    gaussian_filter_sigma_kernel = float(config_dict.get('filtering', {}).get('gaussian', {}).get('sigma_kernel', 1))
     loess_filter_nb_values = config_dict.get('filtering', {}).get('loess', config_dict.get('filtering', {}).get('LOESS', {})).get('nb_values_used', 5)
     median_filter_kernel_size = config_dict.get('filtering', {}).get('median', {}).get('kernel_size', 3)
     make_c3d = config_dict.get('filtering', {}).get('make_c3d', True)
@@ -828,13 +828,13 @@ def recap_filter3d(config_dict, output_path):
         logging.info('--> No outlier rejection applied. Set reject_outliers to true in Config.toml to reject outliers.')
     if do_filter:
         filter_mapping_recap = {
-            'butterworth': f'--> Filter type: Butterworth {butterworth_filter_type}-pass. Order {butterworth_filter_order}, Cut-off frequency {butterworth_filter_cutoff} Hz.', 
+            'butterworth': f'--> Filter type: Butterworth {butterworth_filter_type}-pass. Order {butterworth_filter_order}, Cut-off frequency {butterworth_filter_cutoff:g} Hz.',
             'acc_minimizing': f'--> Filter type: Acceleration-minimizing. Cut-off frequency: {accminimizing_filter_cutoff} Hz.',
             'one_euro': f'--> Filter type: OneEuro (zero-phase). Min cutoff frequency: {one_euro_filter_1d_min_cutoff} Hz, Beta: {one_euro_filter_1d_beta}, Derivative cutoff frequency: {one_euro_filter_1d_d_cutoff} Hz.',
-            'gcv_spline': f'--> Filter type: Generalized Cross-Validation Spline. {f"Optimal parameters automatically estimated with smoothing factor {gcv_filter_smoothing_factor}" if gcv_filter_cutoff == "auto" else "Cut-off frequency {gcv_filter_cutoff} Hz"}.',
+            'gcv_spline': f'--> Filter type: Generalized Cross-Validation Spline. {f"Optimal parameters automatically estimated with smoothing factor {gcv_filter_smoothing_factor}" if gcv_filter_cutoff == "auto" else f"Cut-off frequency {gcv_filter_cutoff} Hz"}.',
             'kalman': f'--> Filter type: Kalman {kalman_filter_smooth_str}. Measurements trusted {kalman_filter_trustratio} times as much as previous data, assuming a constant acceleration process.', 
-            'butterworth_on_speed': f'--> Filter type: Butterworth on speed {butter_speed_filter_type}-pass. Order {butter_speed_filter_order}, Cut-off frequency {butter_speed_filter_cutoff} Hz.', 
-            'gaussian': f'--> Filter type: Gaussian. Standard deviation kernel: {gaussian_filter_sigma_kernel}', 
+            'butterworth_on_speed': f'--> Filter type: Butterworth on speed {butter_speed_filter_type}-pass. Order {butter_speed_filter_order}, Cut-off frequency {butter_speed_filter_cutoff:g} Hz.',
+            'gaussian': f'--> Filter type: Gaussian. Standard deviation kernel: {gaussian_filter_sigma_kernel:g}',
             'loess': f'--> Filter type: LOESS. Number of values used: {loess_filter_nb_values}', 
             'median': f'--> Filter type: Median. Kernel size: {median_filter_kernel_size}'
         }
