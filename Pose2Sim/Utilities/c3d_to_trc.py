@@ -84,7 +84,7 @@ def c3d_to_trc_func(*args):
             for k2 in k1[1].param_items():
                 if k2[0]=='UNITS':
                     if 'mm' in k2[1].bytes[:].decode('utf-8'):
-                        unit = 'mm'
+                        unit = 'm' # the data are written in m (unit_scale below)
                         unit_scale= 0.001
                     else:
                         unit = 'm'
