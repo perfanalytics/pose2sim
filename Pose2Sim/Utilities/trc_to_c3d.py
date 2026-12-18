@@ -86,7 +86,7 @@ def create_c3d_file(c3d_path, marker_names, trc_data_np):
     frame_rate = round((len(times)-1) / (times[-1] - times[0]))
 
     # write c3d file
-    writer = c3d.Writer(point_rate=frame_rate, analog_rate=0, point_scale=1.0, point_units='mm', gen_scale=-1.0)
+    writer = c3d.Writer(point_rate=frame_rate, analog_rate=0, point_scale=-1.0, point_units='mm', gen_scale=-1.0)
     writer.set_point_labels(marker_names)
     writer.set_screen_axis(X='+Z', Y='+Y')
     
@@ -94,6 +94,7 @@ def create_c3d_file(c3d_path, marker_names, trc_data_np):
         residuals = np.full((len(marker_names), 1), 0.0)
         cameras = np.zeros((len(marker_names), 1))
         coords = frame[1:].reshape(-1,3)*1000
+        coords = np.where(np.isfinite(coords), coords, 0.0)  # missing points are stored as zeros
         points = np.hstack((coords, residuals, cameras))
         writer.add_frames([(points, np.array([]))])
 
