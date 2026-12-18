@@ -61,11 +61,14 @@ def trc_desample_func(*args):
         if args[0]['output_file'] == None:
             trc_desampled_path = trc_path.replace('.trc', f'_{f_out}fps.trc')
         else:
-            trc_desampled_path = args[0]['output']
+            trc_desampled_path = args[0]['output_file']
     except:
         trc_path = args[0] # invoked as a function
         f_out = int(args[1])
-        trc_desampled_path = trc_path.replace('.trc', f'_{f_out}fps.trc')
+        if len(args) > 2 and args[2] is not None:
+            trc_desampled_path = args[2]
+        else:
+            trc_desampled_path = trc_path.replace('.trc', f'_{f_out}fps.trc')
     
     # header
     with open(trc_path, 'r') as trc_file:

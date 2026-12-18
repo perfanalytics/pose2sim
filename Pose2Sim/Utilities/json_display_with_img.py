@@ -27,7 +27,7 @@ import os
 import numpy as np
 import json
 import cv2
-import cmapy
+from matplotlib import colormaps
 import argparse
 from importlib.metadata import version
 from pathlib import Path
@@ -87,7 +87,7 @@ def _overlay_keypoints(img, xfrm, yfrm, conffrm):
     for pt in range(len(xfrm)):
         if np.isnan(xfrm[pt]) or np.isnan(yfrm[pt]) or np.isnan(conffrm[pt]):
             continue
-        color = tuple(cmapy.color('RdYlGn', conffrm[pt]))
+        color = tuple(int(v) for v in colormaps['RdYlGn'](round(min(max(conffrm[pt], 0), 1)*255), bytes=True)[2::-1])
         cv2.circle(img, (int(xfrm[pt]), int(yfrm[pt])), 5, color, -1)
     return img
 
@@ -138,9 +138,9 @@ def json_display_with_img_func(**args):
     from Pose2Sim.Utilities import json_display_with_img; json_display_with_img.json_display_with_img_func(json_folder=r'<json_folder>', input=r'<vid_or_img_folder>')
     '''
 
-    json_folder = Path(args.get('json_folder').resolve())
+    json_folder = Path(args.get('json_folder')).resolve()
     json_fnames = sorted(os.listdir(json_folder))
-    input_path = Path(args.get('input').resolve())
+    input_path = Path(args.get('input')).resolve()
     output_path = args.get('output_img_folder')
     output_type = args.get('output_type', 'video')
     save = _to_bool(args.get('save'))
@@ -151,11 +151,13 @@ def json_display_with_img_func(**args):
     if output_path is None:
         base = json_folder.with_suffix('.overlay') if json_folder.suffix == '.json' else json_folder.with_name(f"{json_folder.name}_overlay")
         if output_type == 'video':
-            output_path = base + '.mp4'
+            output_path = base.with_name(f'{base.name}.mp4')
         else:
             output_path = base
     else:
         output_path = Path(output_path).resolve()
+        if output_type == 'video' and not output_path.suffix:
+            output_path = output_path.with_name(f'{output_path.name}.mp4')
     
     # Set up video writer or output directory
     out_writer = None
