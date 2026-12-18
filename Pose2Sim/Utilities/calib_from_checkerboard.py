@@ -183,11 +183,12 @@ def calib_checkerboard(criteria, **args):
     objp[:,1] = objp[:,1]*square_size[1]
 
 
-    objpoints = [] # 3d points in world space
-    imgpoints = [] # 2d points in image plane
     ret, C, S, D, K, R, T = [], [], [], [], [], [], []
 
     for cam in cam_listdirs_names:
+        objpoints = [] # 3d points in world space
+        imgpoints = [] # 2d points in image plane
+
         # Find corners in vid
         if video:
             video = next((Path(calib_dir) / cam).glob('*.' + extension))
@@ -227,12 +228,12 @@ def calib_checkerboard(criteria, **args):
         R.append(rvecs[frame_for_origin].squeeze())
         T.append(tvecs[frame_for_origin].squeeze())
 
-        # Object view to camera view
-        RT = [rotate_cam(r, t, ang_x=np.pi, ang_y=0, ang_z=0) for r, t in zip(R, T)]
-        R = [rt[0] for rt in RT]
-        T = [rt[1] for rt in RT]
-        R = [np.array(cv2.Rodrigues(r)[0]).flatten() for r in R]
-        T = np.array(T)/1000
+    # Object view to camera view
+    RT = [rotate_cam(r, t, ang_x=np.pi, ang_y=0, ang_z=0) for r, t in zip(R, T)]
+    R = [rt[0] for rt in RT]
+    T = [rt[1] for rt in RT]
+    R = [np.array(cv2.Rodrigues(r)[0]).flatten() for r in R]
+    T = np.array(T)/1000
 
     return ret, C, S, D, K, R, T
 
