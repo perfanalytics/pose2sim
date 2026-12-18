@@ -562,6 +562,8 @@ def butterworth_filter_1d(config_dict, frame_rate, col):
 def butterworth_on_speed_filter_1d(config_dict, frame_rate, col):
     '''
     1D zero-phase Butterworth filter (dual pass) on derivative
+    Each sequence of valid frames is integrated from its own first value.
+    Missing frames stay nan.
 
     INPUT:
     - col: Pandas dataframe column
@@ -579,21 +581,35 @@ def butterworth_on_speed_filter_1d(config_dict, frame_rate, col):
     padlen = 3 * max(len(a), len(b))
     
     # derivative
-    col_filtered = col.copy()
-    col_filtered_diff = col_filtered.diff()   # derivative
-    col_filtered_diff = col_filtered_diff.fillna(col_filtered_diff.iloc[1]/2) # set first value correctly instead of nan
+    values = col.to_numpy(dtype=float)
+    col_filtered_diff = np.array(col.diff(), dtype=float)   # derivative
+
+    # segments of consecutive valid (not nan) frames
+    valid_indices = np.where(~np.isnan(values))[0]
+    segment_breaks = np.where(np.diff(valid_indices) > 1)[0] + 1
+    segments = [seg for seg in np.split(valid_indices, segment_breaks) if len(seg) > 0]
+
+    # set the first derivative of each segment correctly instead of nan
+    for seg in segments:
+        col_filtered_diff[seg[0]] = col_filtered_diff[seg[0]+1]/2 if len(seg) > 1 else 0
     
     # split into sequences of not nans
-    mask = np.isnan(col_filtered_diff)  | col_filtered_diff.eq(0)
+    mask = np.isnan(col_filtered_diff)  | (col_filtered_diff == 0)
     falsemask_indices = np.where(~mask)[0]
-    gaps = np.where(np.diff(falsemask_indices) > 1)[0] + 1 
+    gaps = np.where(np.diff(falsemask_indices) > 1)[0] + 1
     idx_sequences = np.split(falsemask_indices, gaps)
     idx_sequences_to_filter = [seq for seq in idx_sequences if len(seq) > padlen]
 
     # Filter each of the selected sequences
     for seq_f in idx_sequences_to_filter:
         col_filtered_diff[seq_f] = signal.filtfilt(b, a, col_filtered_diff[seq_f])
-    col_filtered = col_filtered_diff.cumsum() + col.iloc[0] # integrate filtered derivative
+
+    # integrate filtered derivative of each segment from its own first value. Missing frames stay nan
+    col_filtered_values = np.full(len(values), np.nan)
+    for seg in segments:
+        col_filtered_values[seg] = np.cumsum(col_filtered_diff[seg]) + values[seg[0]]
+    col_filtered = col.astype(float)
+    col_filtered.iloc[:] = col_filtered_values
     
     return col_filtered
 
