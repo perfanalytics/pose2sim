@@ -44,7 +44,7 @@ from scipy import signal
 from scipy.interpolate import make_smoothing_spline
 from scipy.interpolate._bsplines import _coeff_of_divided_diff, _compute_optimal_gcv_parameter
 from scipy.interpolate import BSpline
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import median_filter, gaussian_filter1d
 from scipy import sparse
 from scipy.sparse.linalg import spsolve
 
@@ -75,20 +75,24 @@ def hampel_filter(col, window_size=7, n_sigma=2):
     else keeps the value.
     '''
 
-    col_filtered = col.copy()
-    half_window = window_size // 2
+    arr = np.asarray(col, dtype=float)
     
-    for i in range(half_window, len(col) - half_window):
-        window = col[i-half_window:i+half_window+1]
-        median = np.median(window)
-        mad = np.median(np.abs(window - median))  # Median Absolute Deviation
-        
-        if mad != 0:
-            modified_z_score = 0.6745 * (col[i] - median) / mad #75% percentile from median
-            if np.abs(modified_z_score) > n_sigma:
-                col_filtered[i] = median
+    # Rolling median of size `window_size`
+    median = median_filter(arr, size=window_size, mode='reflect')
     
-    return col_filtered
+    # Rolling absolute deviation from median
+    mad = median_filter(np.abs(arr - median), size=window_size, mode='reflect')
+    mad = np.where(mad == 0, np.nan, mad) # avoid division by zero
+    
+    # 75% percentile from median
+    modified_z_score = 0.6745 * (arr - median) / mad
+    
+    # Replace outliers with median
+    result = arr.copy()
+    mask = np.abs(modified_z_score) > n_sigma
+    result[mask] = median[mask]
+
+    return result
 
 
 def one_euro_filter_1d(config_dict, frame_rate, col):
