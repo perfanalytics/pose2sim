@@ -122,6 +122,8 @@ max_unseen_frames = 100 # Max number of seconds that a person can be unseen befo
 
 # Pose post-processing parameters
 postprocess_pose = true
+run_pose_editor = false # true or false. If true, a GUI will pop up to let the user correct the pose estimation results
+
 display_figures = false # true or false (lowercase) # display filtering plots
 save_filt_plots = false # true or false (lowercase) # save filtering plots
 
@@ -178,9 +180,6 @@ filter_type = 'butterworth' # Filter 2D pose approximately twice less than 3D re
    [pose.butterworth_on_speed]
    cut_off_frequency = 20 # Hz
    order = 4 
-
-# Pose editor
-run_pose_editor = true # true or false. If true, a GUI will pop up to let the user correct the pose estimation results
 
 
 [synchronization]

@@ -121,6 +121,8 @@
 
 # # Pose post-processing parameters
 # postprocess_pose = true
+# run_pose_editor = false # true or false. If true, a GUI will pop up to let the user correct the pose estimation results
+
 # display_figures = false # true or false (lowercase) # display filtering plots
 # save_filt_plots = false # true or false (lowercase) # save filtering plots
 
@@ -177,9 +179,6 @@
 #    [pose.butterworth_on_speed]
 #    cut_off_frequency = 20 # Hz
 #    order = 4 
-
-# # Pose editor
-# run_pose_editor = true # true or false. If true, a GUI will pop up to let the user correct the pose estimation results
 
 
 # [synchronization]
