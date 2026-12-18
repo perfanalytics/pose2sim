@@ -90,13 +90,13 @@ def main():
 DEFAULT_MODEL = "HALPE_26"
 
 
-def resolve_skeleton(model, config=None):
+def resolve_skeleton(model, config=None, log=True):
     """The skeleton of a pose model and mode, as poseEstimation.py picks it, or
     None if the model is unknown.
     """
     mode = ((config or {}).get("pose") or {}).get("mode", "balanced")
     try:
-        return setup_model_class_mode(model, mode, config or {})[0]
+        return setup_model_class_mode(model, mode, config or {}, log=log)[0]
     except Exception as exc:
         print(f"Warning: no skeleton for pose_model {model!r}: {exc}")
         return None
@@ -518,7 +518,7 @@ class Sequence:
         return not self.associated and any((n > 1).any() for n in self.n_people)
 
     def match_people(self, cameras, threshold=0.3, progress=None):
-        """Find person 1 in every camera, frame by frame, with the
+        """Find person 0 in every camera, frame by frame, with the
         calibration.
         """
         if self.person != 0 or not self.needs_matching:
@@ -549,7 +549,7 @@ class Sequence:
         return changed
 
     def follow(self, first):
-        """Number the other people around person 1, once person 1 was found in
+        """Number the other people around person 0, once person 0 was found in
         every camera.
         """
         if self.person == 0 or first is None or first.slots is None:
@@ -862,7 +862,7 @@ class PoseCorrectionApp:
         self.keypoint = 0
         self.active_cam = 0
         self.names, self.listed, self.links, self.left, self.right = \
-            skeleton_from_tree(resolve_skeleton(DEFAULT_MODEL), 26)
+            skeleton_from_tree(resolve_skeleton(DEFAULT_MODEL, log=False), 26)
         self.partners = lr_partners(self.names)
         self.model = DEFAULT_MODEL
         self.model_default = False
@@ -877,7 +877,7 @@ class PoseCorrectionApp:
         self.flag_low_conf = tk.BooleanVar(value=True)
         self.weight = tk.IntVar(value=self.DEFAULT_WEIGHT)
         self.follow_point = tk.BooleanVar(value=True)  # zoomed views follow the selected point
-        self.person_var = tk.StringVar(value="1")
+        self.person_var = tk.StringVar(value="0")
         self.flag_jumps = tk.BooleanVar(value=True)
         self.jump_limit = tk.DoubleVar(value=self.DEFAULT_JUMP_LIMIT)
         self.flag_cameras = tk.BooleanVar(value=True)
@@ -893,7 +893,7 @@ class PoseCorrectionApp:
         self.sort_by = tk.StringVar(value=self.DEFAULT_SORT)
         self.problems = []
         self.shown = []          # rows of the suspect list: (index in problems, frame)
-        self.swap_target = tk.StringVar(value="2")
+        self.swap_target = tk.StringVar(value="1")
         self.edit = None         # the edit in progress (see begin_edit)
         self.plot_extra = []     # other points drawn on the trajectory plot
         self.plot_span = self.PLOT_SPAN
@@ -996,7 +996,7 @@ class PoseCorrectionApp:
         self.person_row = ttk.Frame(box)
         ttk.Label(self.person_row, text="Person").pack(side="left")
         self.person_combo = ttk.Combobox(self.person_row, state="readonly", width=5,
-                                         textvariable=self.person_var, values=["1"])
+                                         textvariable=self.person_var, values=["0"])
         self.person_combo.pack(side="right")
         self.person_combo.bind("<<ComboboxSelected>>", self.on_person_selected)
 
@@ -1083,7 +1083,7 @@ class PoseCorrectionApp:
         self._tip(ttk.Button(row, text="Swap with person",
                              command=self.swap_person), "swap_person").pack(side="left", fill="x", expand=True)
         self.swap_combo = ttk.Combobox(row, state="readonly", width=4,
-                                       textvariable=self.swap_target, values=["2"])
+                                       textvariable=self.swap_target, values=["1"])
         self.swap_combo.pack(side="right", padx=(4, 0))
         row = ttk.Frame(box)
         row.pack(fill="x", padx=8, pady=(2, 8))
@@ -1316,8 +1316,8 @@ class PoseCorrectionApp:
             title += f"  ·  WARNING: triangulation reads {ahead[0].name} instead"
         self.root.title(title)
         self.person_combo.configure(
-            values=[str(i + 1) for i in range(max(seq.max_people, 1))])
-        self.person_var.set("1")
+            values=[str(i) for i in range(max(seq.max_people, 1))])
+        self.person_var.set("0")
         if seq.max_people > 1:
             self.person_row.pack(fill="x", padx=8, pady=(0, 6), before=self.first_flag)
         else:
@@ -1816,12 +1816,12 @@ class PoseCorrectionApp:
         """Switch person; each person keeps its own corrections."""
         if self.seq is None:
             return
-        person = int(self.person_var.get()) - 1
+        person = int(self.person_var.get())
         if person == self.seq.person:
             return
         seq = self.person_sequence(person)
         if seq is None:
-            self.person_var.set(str(self.seq.person + 1))
+            self.person_var.set(str(self.seq.person))
             return
         self.seq = seq
         self.update_swap_targets()
@@ -1843,11 +1843,11 @@ class PoseCorrectionApp:
         return self.sequences[person]
 
     def update_swap_targets(self):
-        """Every person but the one shown, at least person 2."""
+        """Every person but the one shown, at least person 1."""
         if self.seq is None:
             return
         count = max(self.seq.max_people, 2)
-        values = [str(i + 1) for i in range(count) if i != self.seq.person]
+        values = [str(i) for i in range(count) if i != self.seq.person]
         self.swap_combo.configure(values=values)
         if self.swap_target.get() not in values:
             self.swap_target.set(values[0])
@@ -2279,16 +2279,16 @@ class PoseCorrectionApp:
                 self.calib_health.pack_forget()
 
     def match_people(self):
-        """Person 1 matched across cameras, before person association."""
+        """Person 0 matched across cameras, before person association."""
         seq = self.sequences.get(0)
         if seq is None or self.cameras is None or not seq.needs_matching:
             return
         if seq.unsaved:
-            self.status_text.set("Person 1 not matched again: save your "
+            self.status_text.set("Person 0 not matched again: save your "
                                  "corrections first, then choose the calibration.")
             return
         def progress(t, n):
-            self.status_text.set(f"Matching person 1 across cameras with the "
+            self.status_text.set(f"Matching person 0 across cameras with the "
                                  f"calibration: frame {t} of {n}...")
             self.root.update_idletasks()
         try:
@@ -2312,9 +2312,9 @@ class PoseCorrectionApp:
                       f"{seq0.n_frames} frames)" for c in range(seq0.n_cameras)
                       if (seq0.slots[c] > 0).any()]
             text = ("People are not matched across cameras in this folder, so "
-                    "person 1 was matched automatically with the calibration.")
+                    "person 0 was matched automatically with the calibration.")
             if others:
-                text += (f" Person 1 is not the first person of the file in "
+                text += (f" Person 0 is not the first person of the file in "
                          f"{', '.join(others)}.")
             if self.seq.person != 0:
                 text += (" Other persons are shown as numbered in each file and "
@@ -2589,7 +2589,7 @@ class PoseCorrectionApp:
         if self.seq is None or not self.editable(self.active_cam):
             return
         try:
-            target = int(self.swap_target.get()) - 1
+            target = int(self.swap_target.get())
         except ValueError:
             return
         if target < 0 or target == self.seq.person:
@@ -2610,7 +2610,7 @@ class PoseCorrectionApp:
         self.seq.group(start)
         self.redraw_all()
         self.refresh_corrections()
-        who = f"person {self.seq.person + 1} and person {target + 1}"
+        who = f"person {self.seq.person} and person {target}"
         if not done:
             reason = (f"person {target + 1} is person {self.seq.person + 1} in this "
                       f"file" if same else "neither person has this point here")

@@ -563,12 +563,31 @@ Initial project structure:
 </br>
 
 ## Estimate 2D pose
+
+### Table of Contents
+1. [With RTMPose (default), ViTPose, or RTMO](#with-rtmpose-default-vitpose-or-rtmo)
+  1. [Run pose estimation](#run-pose-estimation)
+  2. [Use custom detection and pose models](#use-custom-detection-and-pose-models)
+  3. [Filter pose](#filter-pose)
+  4. [Pose editor](#pose-editor)
+2. [With DeepLabCut](#with-deeplabcut)
+3. [With Mediapipe BlazePose](#with-mediapipe-blazepose)
+4. [With MMPose (coming soon)](#with-mmpose-coming-soon)
+5. [With OpenPose (legacy)](#with-openpose-legacy)
+6. [With AlphaPose (legacy)](#with-alphapose-legacy)
+
+---
+
+<br>
+
 > _**Estimate 2D pose from images with RTMPose or another pose estimation solution.**_ 
 
 ### With RTMPose *(default)*, ViTPose, or RTMO:
 > [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) is a state-of-the-art, CNN-based pose estimation solution that is fast and accurate, but weaker under occlusions.\
 > [ViTPose](https://github.com/vitae-transformer/vitpose) is transformer-based and is often (not always) more accurate and robust to occlusions, but slower. See [here](#use-custom-detection-and-pose-models) to use it.\
 > [RTMO](https://github.com/open-mmlab/mmpose/discussions/3135) does detection and pose estimation in one single stage. It is faster in crowded scenes, but less accurate and feet points are not detected.
+
+#### Run pose estimation
 
 Open a terminal in your project folder, [activate your environment](#activate-your-environment), and run `ipython`:
 
@@ -584,6 +603,12 @@ This will run pose estimation on your videos and save the results in the `pose` 
 <img src="Content/Pose2D.png" width="760">
 
 </br>
+
+#### Filter pose
+
+If your pose estimation results are noisy, you can optionally run automatic post-processing by setting `postprocess_pose = true` in [Config.toml](https://github.com/perfanalytics/pose2sim/blob/main/Pose2Sim/Demo_SinglePerson/Config.toml). This will interpolate small gaps, reject outliers, and filter the 2D keypoints of each person in each camera. Plots can optionally be displayed and saved. Everything is configurable in Config.toml. 
+
+<br>
 
 #### Pose editor
 You can optionally correct the 2D keypoints produced by pose estimation.
@@ -783,6 +808,17 @@ You can choose the keypoints to synchronize on, the reference person, and the ti
 </br>
 
 ## Calibrate your cameras
+
+### Table of Contents
+1. [Convert from Caliscope, AniPose, FreeMocap, Qualisys, Optitrack, Vicon, OpenCap, EasyMocap, or bioCV](#convert-from-caliscope-anipose-freemocap-qualisys-optitrack-vicon-opencap-easymocap-or-biocv)
+2. [Calculate from scratch](#calculate-from-scratch)
+   1. [Calculate intrinsic parameters with a board](#calculate-intrinsic-parameters-with-a-board)
+   2. [Calculate extrinsic parameters with scene landmarks, a static or a moving board, or pose estimation keypoints](#calculate-extrinsic-parameters-with-scene-landmarks-a-static-or-a-moving-board-or-pose-estimation-keypoints)
+
+---
+
+<br>
+
 > _**Calculate camera intrinsic properties (lens characteristics) and extrinsic parameters (positions and orientations).\
 > Convert a preexisting calibration file, or calculate intrinsic and extrinsic parameters from scratch.**_
 
@@ -805,13 +841,6 @@ Output file:
 
 ---
 
-### Table of Contents
-1. [Convert from Caliscope, AniPose, FreeMocap, Qualisys, Optitrack, Vicon, OpenCap, EasyMocap, or bioCV](#convert-from-caliscope-anipose-freemocap-qualisys-optitrack-vicon-opencap-easymocap-or-biocv)
-2. [Calculate from scratch](#calculate-from-scratch)
-   1. [Calculate intrinsic parameters with a board](#calculate-intrinsic-parameters-with-a-board)
-   2. [Calculate extrinsic parameters with scene landmarks, a static or a moving board, or pose estimation keypoints](#calculate-extrinsic-parameters-with-scene-landmarks-a-static-or-a-moving-board-or-pose-estimation-keypoints)
-
----
 
 </br>
 

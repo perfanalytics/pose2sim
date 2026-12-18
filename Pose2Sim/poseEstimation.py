@@ -38,11 +38,13 @@ import json
 import re
 import logging
 import ast
+import shutil
 from tqdm import tqdm
 from anytree import RenderTree
 from importlib.metadata import version
 from pathlib import Path
 import numpy as np
+import pandas as pd
 import cv2
 import threading
 
@@ -187,15 +189,21 @@ def get_model_names(pose_model):
 
     name = pose_model.upper()
     aliases = {
+        'HALPE_26': ('HALPE_26', 'HALPE_26'),
         'BODY_WITH_FEET': ('HALPE_26', 'HALPE_26'),
         'LOWER_BODY': ('HALPE_26', 'HALPE_26_LOWER'),
         'HALPE_26_LOWER': ('HALPE_26', 'HALPE_26_LOWER'),
+        'COCO_133': ('COCO_133', 'COCO_133'),
         'WHOLE_BODY': ('COCO_133', 'COCO_133'),
         'COCO_133_WRIST': ('COCO_133', 'COCO_133_WRIST'),
         'WHOLE_BODY_WRIST': ('COCO_133', 'COCO_133_WRIST'),
+        'COCO_17': ('COCO_17', 'COCO_17'),
         'BODY': ('COCO_17', 'COCO_17'),
+        'HAND_21': ('HAND_21', 'HAND_21'),
         'HAND': ('HAND_21', 'HAND_21'),
+        'FACE_106': ('FACE_106', 'FACE_106'),
         'FACE': ('FACE_106', 'FACE_106'),
+        'ANIMAL2D_17': ('ANIMAL2D_17', 'ANIMAL2D_17'),
         'ANIMAL': ('ANIMAL2D_17', 'ANIMAL2D_17'),
     }
     
@@ -205,7 +213,7 @@ def get_model_names(pose_model):
     return model_name, skeleton_name
 
 
-def setup_model_class_mode(pose_model, mode, config_dict={}):
+def setup_model_class_mode(pose_model, mode, config_dict={}, log=True):
     '''
     Set up the skeleton, pose model class and mode.
     ModelClass is None if RTMLib cannot estimate this model with the given mode
@@ -221,7 +229,8 @@ def setup_model_class_mode(pose_model, mode, config_dict={}):
     if model_name == 'COCO_133':
         logging.warning('WHOLE_BODY AND WHOLE_BODY_WRIST ARE NOT AVAILABLE FOR COMMERCIAL PURPOSES.')
     builtin_mode = mode in ['lightweight', 'balanced', 'performance']
-    logging.info(f"Using model {model_name} for {pose_model} in {mode} mode.")
+    if log:
+        logging.info(f"Using model {model_name} for {pose_model} in {mode} mode.")
 
     # Read from skeletons.py or from Config.toml
     try:
@@ -838,6 +847,263 @@ def process_images_worker(image_folder_path, ModelClass, det_frequency, mode, ba
                    output_format, fps, save_video, save_images, display_detection, frame_range,
                    tracking_mode, sports2d_tracking_params, deepsort_tracker,
                    cancel_event=cancel_event, blur_faces=blur_faces)
+    
+
+def filter_valid_sections(col, config_dict, filter_type, frame_rate):
+    '''
+    Apply filter1d separately to each continuous section of valid values, 
+    since not all filters can deal with NaNs.
+
+    INPUTS:
+    - col: pandas Series. Column of a DataFrame containing the values to filter
+    - config_dict: dictionary from Config.toml
+    - filter_type: str. Type of filter to apply, from Config.toml
+    - frame_rate: float. Frame rate of the camera
+
+    OUTPUTS:
+    - col_filtered: pandas Series. Filtered column
+    '''
+
+    from Pose2Sim.filtering import filter1d
+
+    col_filtered = col.copy()
+    edges = np.flatnonzero(np.diff(np.r_[False, col.notna(), False].astype(int)))
+    for start, end in zip(edges[::2], edges[1::2]):
+        if end - start > 4: # shorter sections are left unfiltered
+            section = col.iloc[start:end].reset_index(drop=True)
+            col_filtered.iloc[start:end] = np.asarray(filter1d(section, config_dict, filter_type, frame_rate))
+
+    return col_filtered
+
+
+def plot_pose_2d(raw, processed, frame_rate, keypoint_names, title, display=False, save_dir=None):
+    '''
+    Plot 2D coordinates before and after post-processing, one tab per keypoint
+
+    INPUTS:
+    - raw, processed: arrays of shape (frames, keypoints, 2), in pixels
+    - frame_rate: float. Frame rate of the camera
+    - keypoint_names: dictionary {keypoint id: keypoint name}
+    - title: str. Window title and prefix of the saved files
+    - display: bool. Whether to show the figures (blocks until the window is closed)
+    - save_dir: Path or None. Folder where to save the figures
+
+    OUTPUTS:
+    - tabbed window and/or png files
+    '''
+
+    from matplotlib.figure import Figure
+    if display:
+        from Pose2Sim.common import plotWindow
+        pw = plotWindow()
+        pw.MainWindow.setWindowTitle(title)
+    if save_dir:
+        save_dir.mkdir(parents=True, exist_ok=True)
+
+    time = np.arange(len(raw)) / frame_rate
+    for kpt_id, name in sorted(keypoint_names.items()):
+        if kpt_id >= raw.shape[1]:
+            continue
+        f = Figure(figsize=(12.8, 7.2), dpi=100) # not managed by pyplot: no need to close it
+        axes = f.subplots(2, 1, sharex=True)
+        for c, ax in enumerate(axes):
+            ax.plot(time, raw[:, kpt_id, c], label='unfiltered')
+            ax.plot(time, processed[:, kpt_id, c], label='filtered')
+            ax.set_ylabel(f'{name} {"XY"[c]} (px)')
+        axes[0].legend()
+        axes[1].set_xlabel('Time (seconds)')
+
+        if save_dir:
+            f.savefig(save_dir / f'{title}_{name.replace(" ", "_").replace("/", "_")}.png', bbox_inches='tight')
+        if display:
+            pw.addPlot(name, f)
+
+    if display:
+        pw.show()
+
+
+def postprocess_pose_2d(config_dict, pose_dir, frame_rate, skeleton_model):
+    '''
+    Interpolate, trim, reject outliers, and filter the 2D keypoints of each person in each camera.
+    Same process as in Sports2D.
+
+    The original json files are kept in <project_dir>/pose-unfiltered, and the processed ones 
+    are written in pose. Processing always starts from the originals, so it is never applied twice.
+
+    INPUTS:
+    - config_dict: dictionary from Config.toml
+    - pose_dir: Path to the pose folder, containing one *_json folder per camera
+    - frame_rate: float. Frame rate of the cameras
+    - skeleton_model: Anytree node. Used for keypoint names in figures
+
+    OUTPUTS:
+    - processed JSON files in pose, original ones in pose-unfiltered
+    - optionally, figures displayed and/or saved in pose_plots
+    '''
+
+    from Pose2Sim.common import interpolate_zeros_nans
+    from Pose2Sim.filtering import hampel_filter
+    from Pose2Sim.triangulation import indices_of_first_last_non_nan_chunks
+
+    interpolation_kind = config_dict.get('pose').get('interpolation')
+    interp_gap = config_dict.get('pose').get('interp_if_gap_smaller_than', 10)
+    fill_large_gaps_with = config_dict.get('pose').get('fill_large_gaps_with', 'nan').lower()
+    sections_to_keep = config_dict.get('pose').get('sections_to_keep', 'all')
+    min_chunk_size = config_dict.get('pose').get('min_chunk_size', 10)
+    reject_outliers = config_dict.get('pose').get('reject_outliers', True)
+    do_filter = config_dict.get('pose') .get('filter', True)
+    filter_type = config_dict.get('pose').get('filter_type', 'butterworth').lower()
+    display_figures = config_dict.get('pose').get('display_figures', False)
+    save_plots = config_dict.get('pose').get('save_filt_plots', False)
+    keypoint_names = {node.id: node.name for _, _, node in RenderTree(skeleton_model) if node.id is not None}
+    if fill_large_gaps_with not in ('nan', 'last_value', 'zeros'):
+        raise ValueError(f"Invalid fill_large_gaps_with: {fill_large_gaps_with}. Must be 'nan', 'last_value', or 'zeros'.")
+
+    pose_dir = Path(pose_dir)
+    raw_dir = pose_dir.parent / 'pose-unfiltered'
+    json_dirs = sorted([d for d in pose_dir.glob('*_json') if d.is_dir()], key=natural_sort_key)
+    logging.info('\nPost-processing 2D pose:')
+
+    recap_pose_2d(config_dict, pose_dir)
+
+    for json_dir in json_dirs:
+        raw_json_dir = raw_dir / json_dir.name
+
+        # Back up the originals once (copy to a temporary folder first, in case of interruption)
+        if not raw_json_dir.exists():
+            tmp_dir = raw_dir / f'{json_dir.name}.tmp'
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            shutil.copytree(json_dir, tmp_dir)
+            tmp_dir.rename(raw_json_dir)
+
+        # Read all frames into an array of shape (frames, persons, keypoints, [x, y, score])
+        json_files = sorted(raw_json_dir.glob('*.json'), key=natural_sort_key)
+        frames = [json.loads(f.read_text()) for f in json_files]
+        nb_persons = max((len(js['people']) for js in frames), default=0)
+        nb_kpts = max((len(person['pose_keypoints_2d'])//3 for js in frames for person in js['people']), default=0)
+        if nb_persons == 0 or nb_kpts == 0:
+            logging.info(f'- {json_dir.name}: no person detected, nothing to do.')
+            continue
+        data = np.full((len(frames), nb_persons, nb_kpts, 3), np.nan)
+        for f, js in enumerate(frames):
+            for i, person in enumerate(js['people']):
+                kpts = np.array(person['pose_keypoints_2d'], dtype=float).reshape(-1, 3)
+                data[f, i, :len(kpts)] = kpts
+        missing = np.isnan(data[..., :2]).any(axis=-1) | (data[..., :2] == 0).all(axis=-1)
+        data[missing] = np.nan
+
+        for i in range(nb_persons):
+            raw = data[:, i, :, :2].copy()
+            x, y, score = (pd.DataFrame(data[:, i, :, c].copy()) for c in range(3))
+
+            # Interpolate small gaps (scores too, or triangulation would ignore the new points)
+            if interpolation_kind != 'none':
+                try:
+                    x, y, score = (df.apply(interpolate_zeros_nans, axis=0, args=[interp_gap, interpolation_kind]) for df in (x, y, score))
+                except:
+                    logging.warning(f'Interpolation was not possible for person {i}. This means that not enough points are available, which is often due to a bad calibration.')
+
+            # Remove sections that are too short, and fill remaining gaps
+            for k in range(nb_kpts):
+                start, end = indices_of_first_last_non_nan_chunks(x[k], min_chunk_size=min(min_chunk_size, len(frames)), 
+                                                                  chunk_choice_method=sections_to_keep)
+                for df in (x, y, score):
+                    df.iloc[:start, k] = np.nan
+                    df.iloc[end:, k] = np.nan # end is excluded from the chunk
+                    if fill_large_gaps_with == 'last_value':
+                        df.iloc[start:end, k] = df.iloc[start:end, k].ffill().bfill()
+
+            if x.isna().all().all():
+                logging.info(f'  Person {i}: less than {min_chunk_size} valid frames in a row. Deleting person.')
+
+            # Reject outliers
+            if reject_outliers:
+                window = max(3, round(7*frame_rate/30))
+                x, y = (df.apply(hampel_filter, axis=0, args=[window, 2]) for df in (x, y))
+
+            # Filter coordinates (not scores)
+            if do_filter:
+                x, y = (df.apply(filter_valid_sections, axis=0, args=[{'filtering': config_dict.get('pose', {})}, filter_type, frame_rate]) for df in (x, y))
+
+            data[:, i] = np.stack([x.to_numpy(), y.to_numpy(), score.to_numpy()], axis=-1)
+
+            if (display_figures or save_plots) and not np.isnan(raw).all():
+                plot_pose_2d(raw, data[:, i, :, :2], frame_rate, keypoint_names, 
+                             f'{json_dir.name.removesuffix("_json")}_person{i:02d}', display=display_figures,
+                             save_dir = pose_dir / 'pose_plots' if save_plots else None)
+
+        if fill_large_gaps_with == 'zeros':
+            data = np.nan_to_num(data, nan=0.0)
+
+        # Write the processed files
+        for f, (json_file, js) in enumerate(zip(json_files, frames)):
+            while len(js['people']) < nb_persons: # a person may have been filled in a frame where they were not listed
+                js['people'].append({'person_id': [-1], 'pose_keypoints_2d': []})
+            for i, person in enumerate(js['people']):
+                person['pose_keypoints_2d'] = data[f, i].ravel().tolist()
+            (json_dir / json_file.name).write_text(json.dumps(js))
+        logging.info(f'- {json_dir.name}: {nb_persons} person(s) processed.')
+
+
+def recap_pose_2d(config_dict, pose_dir):
+    '''
+    Print a log message giving the 2D pose post-processing parameters.
+    Mirror of recap_filter3d in Pose2Sim.filtering.
+
+    INPUTS:
+    - config_dict: dictionary from Config.toml
+    - pose_dir: Path to the pose folder
+    '''
+
+    pose_cfg = config_dict.get('pose', {})
+    interpolation_kind = pose_cfg.get('interpolation')
+    interp_gap = pose_cfg.get('interp_if_gap_smaller_than', 10)
+    fill_large_gaps_with = pose_cfg.get('fill_large_gaps_with', 'nan').lower()
+    sections_to_keep = pose_cfg.get('sections_to_keep', 'all')
+    min_chunk_size = pose_cfg.get('min_chunk_size', 10)
+    reject_outliers = pose_cfg.get('reject_outliers', True)
+    do_filter = pose_cfg.get('filter', True)
+    filter_type = pose_cfg.get('filter_type', 'butterworth').lower()
+
+    # Filter-specific parameters (pose config is wrapped as {'filtering': pose_cfg} for filter1d)
+    butterworth_order = int(pose_cfg.get('butterworth', {}).get('order', 4))
+    butterworth_cutoff = int(pose_cfg.get('butterworth', {}).get('cut_off_frequency', 6))
+    kalman_trustratio = int(pose_cfg.get('kalman', {}).get('trust_ratio', 500))
+    kalman_smooth = int(pose_cfg.get('kalman', {}).get('smooth', True))
+    kalman_smooth_str = 'smoother' if kalman_smooth else 'filter'
+    accminimizing_cutoff = float(pose_cfg.get('acc_minimizing', {}).get('cut_off_frequency', 6.0))
+    gcv_cutoff = pose_cfg.get('gcv_spline', {}).get('cut_off_frequency', 'auto')
+    gcv_smoothing = float(pose_cfg.get('gcv_spline', {}).get('smoothing_factor', 1.0))
+    one_euro_min = pose_cfg.get('one_euro', {}).get('cut_off_frequency', 2.5)
+    one_euro_beta = pose_cfg.get('one_euro', {}).get('beta', 0.9)
+    one_euro_d = pose_cfg.get('one_euro', {}).get('d_cut_off_frequency', 1.0)
+    butter_speed_order = int(pose_cfg.get('butterworth_on_speed', {}).get('order', 4))
+    butter_speed_cutoff = int(pose_cfg.get('butterworth_on_speed', {}).get('cut_off_frequency', 10))
+    gaussian_sigma = int(pose_cfg.get('gaussian', {}).get('sigma_kernel', 1))
+    loess_nb = pose_cfg.get('loess', pose_cfg.get('LOESS', {})).get('nb_values_used', 5)
+    median_kernel = pose_cfg.get('median', {}).get('kernel_size', 3)
+
+    # Recap
+    logging.info(f'Interpolation: {interpolation_kind} for gaps smaller than {interp_gap} frames. Gaps larger than {interp_gap} frames filled with: {fill_large_gaps_with}.')
+    logging.info('Outliers rejected with a Hampel filter.')
+    if do_filter:
+        filter_mapping_recap = {
+            'butterworth': f'Filter type: Butterworth low-pass. Order {butterworth_order}, Cut-off frequency {butterworth_cutoff} Hz.',
+            'acc_minimizing': f'Filter type: Acceleration-minimizing. Cut-off frequency: {accminimizing_cutoff} Hz.',
+            'one_euro': f'Filter type: OneEuro (zero-phase). Min cutoff frequency: {one_euro_min} Hz, Beta: {one_euro_beta}, Derivative cutoff frequency: {one_euro_d} Hz.',
+            'gcv_spline': f'Filter type: Generalized Cross-Validation Spline. {f"Optimal parameters automatically estimated with smoothing factor {gcv_smoothing}" if gcv_cutoff == "auto" else f"Cut-off frequency {gcv_cutoff} Hz"}.',
+            'kalman': f'Filter type: Kalman {kalman_smooth_str}. Measurements trusted {kalman_trustratio} times as much as previous data, assuming a constant acceleration process.',
+            'butterworth_on_speed': f'Filter type: Butterworth on speed low-pass. Order {butter_speed_order}, Cut-off frequency {butter_speed_cutoff} Hz.',
+            'gaussian': f'Filter type: Gaussian. Standard deviation kernel: {gaussian_sigma}',
+            'loess': f'Filter type: LOESS. Number of values used: {loess_nb}',
+            'median': f'Filter type: Median. Kernel size: {median_kernel}',
+        }
+        if filter_type in filter_mapping_recap:
+            logging.info(filter_mapping_recap[filter_type])
+        else:
+            logging.warning(f'Unknown filter type: {filter_type}. No filter applied.')
+    else:
+        logging.info('No filtering applied. Set filter to true in Config.toml to filter coordinates.')
 
     
 def estimate_pose_all(config_dict):
@@ -884,6 +1150,8 @@ def estimate_pose_all(config_dict):
     backend = config_dict.get('pose', {}).get('backend', 'auto')
     display_detection = config_dict.get('pose', {}).get('display_detection', True)
     run_pose_editor = config_dict.get('pose', {}).get('run_pose_editor', True)
+    postprocess_pose = config_dict.get('pose', {}).get('postprocess_pose', True)
+
     blur_faces = config_dict.get('pose', {}).get('blur_faces', True)
     if blur_faces and not (save_video or save_images):
         logging.warning("blur_faces is ignored because save_video is 'none'.")
@@ -947,6 +1215,8 @@ def estimate_pose_all(config_dict):
             raise
             
     except:
+        shutil.rmtree(Path(project_dir) / 'pose-unfiltered', ignore_errors=True)
+        
         # Set up detection frequency
         low_likelihood_message = f'Detections are dropped if their average keypoint likelihood is below {average_likelihood_threshold_pose}.'
         logging.info(f'Persons detection is run every {det_frequency} frames (pose estimation is run for every frame). Tracking is done with {tracking_mode}: match_by {match_by}, predict_displacement {use_prediction}. {low_likelihood_message}')
@@ -1042,6 +1312,12 @@ def estimate_pose_all(config_dict):
                         deepsort_tracker.tracker.delete_all_tracks()
                     process_images(image_folder_path, pose_tracker, skeleton_model, average_likelihood_threshold_pose, output_format, frame_rate, save_video, save_images, display_detection, frame_range, tracking_mode, sports2d_tracking_params, deepsort_tracker, blur_faces=blur_faces)
 
+    # Automatic pose post-processing
+    if postprocess_pose:
+        postprocess_pose_2d(config_dict, pose_dir, frame_rate, skeleton_model)
+
+    # Manual pose editing
     if run_pose_editor:
+        logging.info('\nLaunching the pose editor. Set run_pose_editor to false if you don\'t want it.')
         from Pose2Sim.Utilities import pose_editor
         pose_editor.pose_editor_func(pose2sim_folder=project_dir, message=True, stage='pose')

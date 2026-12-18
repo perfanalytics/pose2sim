@@ -91,7 +91,6 @@ parallel_workers_pose = 'auto' # 'auto', int, or false # One worker per video, u
                                # Requires display_detection = false, otherwise falls back to sequential (ie parallel_workers_pose = 1/false).
 
 display_detection = true # Real-time display of the videos with pose estimation. Set to false for parallel processing.
-run_pose_editor = true # true or false. If true, a GUI will pop up to let the user correct the pose estimation results
 overwrite_pose = false # Set to false if you don't want to recalculate pose estimation when it has already been done
 save_video = 'to_video' # 'to_video' or 'to_images', 'none', or ['to_video', 'to_images']
 blur_faces = true # Blur faces in saved videos/images (ignored if save_video is 'none')
@@ -118,6 +117,68 @@ max_unseen_frames = 100 # Max number of seconds that a person can be unseen befo
 # deepsort_params = """{'max_age':30, 'n_init':3, 'max_cosine_distance':0.3, 'max_iou_distance':0.8, 'embedder_gpu': True, 'embedder':'torchreid'}""" # """{dictionary between 3 double quotes}"""
                   # More robust in crowded scenes but tricky to parametrize. More information there: https://github.com/levan92/deep_sort_realtime/blob/master/deep_sort_realtime/deepsort_tracker.py#L51
                   # Requires `uv pip install torch torchvision torchreid gdown tensorboard`
+
+# Pose post-processing parameters
+postprocess_pose = true
+display_figures = false # true or false (lowercase) # display filtering plots
+save_filt_plots = false # true or false (lowercase) # save filtering plots
+
+interpolation = 'linear' # linear, slinear, quadratic, cubic, or none # 'none' if you don't want to interpolate missing points
+interp_if_gap_smaller_than = 20 # do not interpolate larger gaps
+fill_large_gaps_with = 'nan'     # 'nan', 'last_value', or 'zeros'
+sections_to_keep = 'all' # 'all', 'largest', 'first', 'last' # keep 'all' correctly triangulated sections, or the 'largest' valid section, or the 'first' one, or the 'last' one
+min_chunk_size = 10 # Minimum number of consecutive valid frames to make it a section to keep
+
+reject_outliers = true      # Hampel filter for outlier rejection before other filtering methods. Rejects outliers that are outside of a 95% confidence interval from the median in a sliding window of size 7.
+
+filter = true               # Proceed to further filtering after outlier rejection.
+filter_type = 'butterworth' # Filter 2D pose approximately twice less than 3D results to avoid oversmoothing them
+   # Most intuitive and standard filter in biomechanics
+   [pose.butterworth]
+   cut_off_frequency = 12 # Hz # 3-6 Hz: Walking, slow movements; 6-15 Hz: Running, fast movements; 15+ Hz: Very fast and impulsive movements
+   order = 4 
+
+   # Used in countless applications, especially real-time. This simplified Kalman filter assumes constant acceleration with Gaussian process noise
+   [pose.kalman]
+   # How much more do you trust triangulation results (measurements), than the assumption of constant acceleration(process)?
+   trust_ratio = 4000 # = measurement_trust/process_trust ~= process_noise/measurement_noise
+   smooth = true # should be true, unless you need real-time filtering
+
+   # Simpler and even faster alternative to Kalman filter for real-time, but tends to blunt RoM. Analog to a 1st order Butterworth but with adaptive cut-off frequency. This one is zero-phase
+   [pose.one_euro]
+   cut_off_frequency = 8 # Hz # cutoff frequency, analog to Butterworth but adapts to velocity (with beta)
+   beta = 0.006 # cutoff adaptation to velocity: cut_off_frequency = cut_off_frequency + beta*velocity
+   d_cut_off_frequency = 1.0 # Hz # cutoff frequency for derivative (1.0 is usually good)
+
+   # Automatically determines optimal parameters for each point, which is good when some move faster than others (eg fingers vs hips)
+   [pose.gcv_spline]
+   cut_off_frequency = 'auto' # 'auto' or int # If int, behaves like a Butterworth filter. 'auto' is usually better, unless the signal is too short or you got a triangular wave + drift (eg pelvis Y coordinates of a subject walking uphill)
+   smoothing_factor = 0.0625 # >=0, ignored if cut_off_frequency != 'auto'. Biases results towards more smoothing (>1) or more fidelity to data (<1) 
+
+   # Whittaker-Henderson filter (acceleration-minimizing), produces smooth velocities and accelerations, which is important for force estimations but blunts the peaks. Inspired by AddBiomechanics
+   # Recommended use: on IK rather than on triangulated data
+   [pose.acc_minimizing]
+   cut_off_frequency = 12 # Hz
+
+   # Local low-degree polynomial smoothing
+   [pose.loess]
+   nb_values_used = 5 # = fraction of data used * nb frames
+   
+   # Weighted moving average, with more weight on central points
+   [pose.gaussian]
+   sigma_kernel = 1 #px
+
+   # Removes outliers (but not as well as the Hampel filter: see reject_outliers)
+   [pose.median]
+   kernel_size = 3
+
+   # Signal is differenciated, filtered, then integrated back. Preserves sharp movements, but can introduce an offset in the original signal
+   [pose.butterworth_on_speed]
+   cut_off_frequency = 20 # Hz
+   order = 4 
+
+# Pose editor
+run_pose_editor = true # true or false. If true, a GUI will pop up to let the user correct the pose estimation results
 
 
 [synchronization]
@@ -255,7 +316,7 @@ make_c3d = true # save triangulated data in c3d format in addition to trc
 
 
 [filtering]
-reject_outliers = true      # Hampel filter for outlier rejection before other filtering methods. Can be slow. Rejects outliers that are outside of a 95% confidence interval from the median in a sliding window of size 7.
+reject_outliers = true      # Hampel filter for outlier rejection before other filtering methods. Rejects outliers that are outside of a 95% confidence interval from the median in a sliding window of size 7.
 filter = true               # Proceed to further filtering after outlier rejection.
 type = 'butterworth' # butterworth, acc_minimizing, kalman, one_euro, gcv_spline, gaussian, LOESS, median, butterworth_on_speed
 
