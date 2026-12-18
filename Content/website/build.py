@@ -441,10 +441,9 @@ HTML_TEMPLATE = """\
         <footer class="footer">
             <div class="footer-content">
                 <p><a href="https://github.com/perfanalytics/pose2sim" target="_blank">Pose2Sim GitHub</a> (⭐Star it⭐ or ❤️<a href="https://github.com/sponsors/davidpagnon" target="_blank">Sponsor it!</a>❤️) &bull;
-                   <a href="#how-to-cite">Cite Pose2Sim</a>
-                </p>
-                <p>Open-source markerless motion capture &bull; BSD-3-Clause License</p>
-                <p>Website Created by AYL & <a href="https://david-pagnon.com/fr/en-deux-mots/" target="_blank">DP</a> with ❤️ for the Markerless Community</p>
+                 <a href="https://discord.com/invite/4mXUdSFjmt">Join our Discord!</a></p>
+                <p>Open-source markerless motion capture &bull; BSD-3-Clause License &bull; <a href="#how-to-cite">Cite Pose2Sim</a></p>
+                <p>Website Created by AYL & <a href="https://david-pagnon.com/fr/en-deux-mots/" target="_blank">DP</a> with 🫶 for the Markerless Community</p>
             </div>
         </footer>
     </main>
