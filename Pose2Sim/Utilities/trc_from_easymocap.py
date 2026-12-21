@@ -128,7 +128,7 @@ def write_trc(Q_df, output_trc_dir, trc_root_name):
         Q.index = np.array(range(NumFrames)) + 1
         Q.insert(0, 't', Q.index / DataRate)
         
-        trc_path = Path(Path(output_trc_dir) / trc_root_name+str(idx.resolve()+'.trc'))
+        trc_path = (Path(output_trc_dir) / f'{trc_root_name}{idx}.trc').resolve()
         with open(trc_path, 'w') as trc_o:
             [trc_o.write(line+'\n') for line in header_trc]
             Q.to_csv(trc_o, sep='\t', index=True, header=None, lineterminator='\n')

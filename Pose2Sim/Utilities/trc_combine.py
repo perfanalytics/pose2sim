@@ -119,7 +119,7 @@ def trc_from_header_data(Header, Data, combined_path):
     writes combined trc file
     '''
 
-    header0_str = 'PathFileType\t4\t(X/Y/Z)\t' + combined_path
+    header0_str = 'PathFileType\t4\t(X/Y/Z)\t' + str(combined_path)
 
     header1_str1 = '\t'.join(Header.keys())
     header1_str2 = '\t'.join(Header.values())
@@ -149,8 +149,8 @@ def trc_combine_func(*args):
     '''
 
     try:
-        first_path = Path(args[0].get('first_path').resolve()) # invoked with argparse
-        second_path = Path(args[0].get('second_path').resolve())
+        first_path = Path(args[0].get('first_path')).resolve() # invoked with argparse
+        second_path = Path(args[0].get('second_path')).resolve()
         output_path = args[0].get('output_path')
         if output_path == None: 
             output_path = Path(first_path).parent / 'combined.trc'

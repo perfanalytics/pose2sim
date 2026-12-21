@@ -168,7 +168,7 @@ def calib_toml_to_opencap_func(*args):
     '''
     
     try:
-        toml_path = Path(args[0].get('toml_file').resolve()) # invoked with argparse
+        toml_path = Path(args[0].get('toml_file')).resolve() # invoked with argparse
         if args[0]['output_calibration_folder'] == None:
             output_calibration_folder = Path(toml_path).parent
         else:

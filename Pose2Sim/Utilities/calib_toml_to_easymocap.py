@@ -133,7 +133,7 @@ def calib_toml_to_easymocap_func(*args):
     '''
     
     try:
-        toml_path = Path(args[0].get('toml_file').resolve()) # invoked with argparse
+        toml_path = Path(args[0].get('toml_file')).resolve() # invoked with argparse
         if args[0]['intrinsic_yml_file'] == None or args[0]['extrinsic_yml_file'] == None:
             intrinsic_yml_path = Path(toml_path).parent / 'Intrinsic.yml'
             extrinsic_yml_path = Path(toml_path).parent / 'Extrinsic.yml'
