@@ -980,7 +980,7 @@ def quat2mat(quat, scalar_idx=0):
     r31 = 2 * (qx*qz - qy*w)
     r32 = 2 * (qy*qz + qx*w)
     r33 = 1 - 2 * (qx**2 + qy**2)
-    mat = np.array([r11, r12, r13, r21, r22, r23, r31, r32, r33]).reshape(3,3).T
+    mat = np.array([r11, r12, r13, r21, r22, r23, r31, r32, r33]).reshape(3,3)
 
     return mat
 
