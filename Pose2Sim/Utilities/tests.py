@@ -66,6 +66,35 @@ __status__ = "Development"
 
 
 ## FUNCTIONS
+class TestSynchronization(unittest.TestCase):
+    def test_correlation_peak(self):
+        import pandas as pd
+        from Pose2Sim.synchronization import time_lagged_cross_corr
+        import matplotlib.pyplot as plt
+
+        # At lag -3, only the stationary part of the reference overlaps.
+        speed = pd.Series([0, 0, 0, 1, 4, 1])
+        for delay, lag_range in [(0, 3), (1, 3), (-1, [-1, 3])]:
+            with self.subTest(delay=delay, lag_range=lag_range):
+                compared = speed.shift(delay, fill_value=0)
+                offset, corr, fig = time_lagged_cross_corr(speed, compared, lag_range, show=False)
+                self.addCleanup(plt.close, fig)
+                self.assertEqual(offset, delay)
+                self.assertAlmostEqual(corr, 1)
+                peak = next(line for line in fig.axes[1].lines if line.get_label() == 'Peak synchrony')
+                self.assertEqual(peak.get_xdata()[0], -delay)
+
+    def test_no_valid_correlation(self):
+        import pandas as pd
+        from Pose2Sim.synchronization import time_lagged_cross_corr
+
+        stationary = pd.Series([0, 0, 0, 0])
+        for lag_range in (2, 0):
+            with self.subTest(lag_range=lag_range):
+                result = time_lagged_cross_corr(stationary, stationary, lag_range, show=False)
+                self.assertEqual(result, (0, 0, None))
+
+
 class TestWorkflow(unittest.TestCase):
     @patch('builtins.input', return_value='no')  # Mock input() to return 'no'
     def test_workflow(self, mock_input):
