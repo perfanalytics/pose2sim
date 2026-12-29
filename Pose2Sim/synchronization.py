@@ -1336,13 +1336,13 @@ def time_lagged_cross_corr(camx, camy, lag_range, show=True, ref_cam_name='0', c
     INPUTS:
     - camx: pandas series. Coordinates of reference camera.
     - camy: pandas series. Coordinates of camera to compare.
-    - lag_range: int or list. Range of frames for which to compute cross-correlation.
+    - lag_range: int or list. Lags to test in [-n, n) or [start, stop).
     - show: bool. If True, display the cross-correlation plot.
     - ref_cam_name: str. The name of the reference camera.
     - cam_name: str. The name of the camera to compare with.
 
     OUTPUTS:
-    - offset: int. The time offset for which the correlation is highest.
+    - offset: int. Frames to subtract from the compared camera's frame numbers.
     - max_corr: float. The maximum correlation value.
     - f: matplotlib figure. The figure containing the cross-correlation plot.
     '''
@@ -1350,10 +1350,13 @@ def time_lagged_cross_corr(camx, camy, lag_range, show=True, ref_cam_name='0', c
     if isinstance(lag_range, int):
         lag_range = [-lag_range, lag_range]
 
-    pearson_r = [camx.corr(camy.shift(lag)) for lag in range(lag_range[0], lag_range[1])]
-    offset = int(np.floor(len(pearson_r)/2)-np.argmax(pearson_r))
+    lags = range(*lag_range)
+    pearson_r = [camx.corr(camy.shift(lag)) for lag in lags]
     if not np.isnan(pearson_r).all():
-        max_corr = np.nanmax(pearson_r)
+        peak_idx = np.nanargmax(pearson_r)
+        peak_lag = lags[peak_idx]
+        offset = -peak_lag
+        max_corr = pearson_r[peak_idx]
 
         f, ax = plt.subplots(2,1, num='Synchronizing cameras', clear=True)
         # speed
@@ -1362,11 +1365,11 @@ def time_lagged_cross_corr(camx, camy, lag_range, show=True, ref_cam_name='0', c
         ax[0].set(xlabel='Frame', ylabel='Speed (px/frame)')
         ax[0].legend()
         # time lagged cross-correlation
-        ax[1].plot(list(range(lag_range[0], lag_range[1])), pearson_r)
-        ax[1].axvline(np.ceil(len(pearson_r)/2) + lag_range[0],color='k',linestyle='--')
-        ax[1].axvline(np.argmax(pearson_r) + lag_range[0],color='r',linestyle='--',label='Peak synchrony')
+        ax[1].plot(lags, pearson_r)
+        ax[1].axvline(0, color='k', linestyle='--')
+        ax[1].axvline(peak_lag, color='r', linestyle='--', label='Peak synchrony')
         plt.annotate(f'Max correlation={np.round(max_corr,2)}', xy=(0.05, 0.9), xycoords='axes fraction')
-        ax[1].set(title=f'Offset = {offset} frames', xlabel='Offset (frames)',ylabel='Pearson r')
+        ax[1].set(title=f'Offset = {offset} frames', xlabel='Lag applied to compared camera (frames)', ylabel='Pearson r')
         
         plt.legend()
         f.tight_layout()
