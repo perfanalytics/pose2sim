@@ -382,7 +382,6 @@ def triangulation_from_best_cameras(config_dict, coords_2D_kpt, coords_2D_kpt_sw
 
     # Initialize
     x_files, y_files, likelihood_files = coords_2D_kpt
-    x_files_swapped, y_files_swapped, likelihood_files_swapped = coords_2D_kpt_swapped
     n_cams = len(x_files)
     error_min = np.inf 
     
@@ -402,16 +401,12 @@ def triangulation_from_best_cameras(config_dict, coords_2D_kpt, coords_2D_kpt_sw
 
         x_files_filt = np.vstack([x_files.copy()]*len(id_cams_off))
         y_files_filt = np.vstack([y_files.copy()]*len(id_cams_off))
-        x_files_swapped_filt = np.vstack([x_files_swapped.copy()]*len(id_cams_off))
-        y_files_swapped_filt = np.vstack([y_files_swapped.copy()]*len(id_cams_off))
         likelihood_files_filt = np.vstack([likelihood_files.copy()]*len(id_cams_off))
         
         if nb_cams_off > 0:
             for i in range(len(id_cams_off)):
                 x_files_filt[i][id_cams_off[i]] = np.nan
                 y_files_filt[i][id_cams_off[i]] = np.nan
-                x_files_swapped_filt[i][id_cams_off[i]] = np.nan
-                y_files_swapped_filt[i][id_cams_off[i]] = np.nan
                 likelihood_files_filt[i][id_cams_off[i]] = np.nan
         
         # Excluded cameras index and count
@@ -436,15 +431,16 @@ def triangulation_from_best_cameras(config_dict, coords_2D_kpt, coords_2D_kpt_sw
         # print('likelihood_files ', repr(likelihood_files))
         # print('y_files ', repr(y_files))
         # print('x_files ', repr(x_files))
-        # print('x_files_swapped ', repr(x_files_swapped))
         # print('likelihood_files_filt ', repr(likelihood_files_filt))
         # print('x_files_filt ', repr(x_files_filt))
         # print('id_cams_off_tot ', id_cams_off_tot)
         
         x_files_filt = [ np.array([ xx for ii, xx in enumerate(x) if not np.isnan(likelihood_files_filt[i][ii]) and not likelihood_files_filt[i][ii]==0. ]) for i,x in enumerate(x_files_filt) ]
         y_files_filt = [ np.array([ xx for ii, xx in enumerate(x) if not np.isnan(likelihood_files_filt[i][ii]) and not likelihood_files_filt[i][ii]==0. ]) for i,x in enumerate(y_files_filt) ]
-        x_files_swapped_filt = [ np.array([ xx for ii, xx in enumerate(x) if not np.isnan(likelihood_files_filt[i][ii]) and not likelihood_files_filt[i][ii]==0. ]) for i,x in enumerate(x_files_swapped_filt) ]
-        y_files_swapped_filt = [ np.array([ xx for ii, xx in enumerate(x) if not np.isnan(likelihood_files_filt[i][ii]) and not likelihood_files_filt[i][ii]==0. ]) for i,x in enumerate(y_files_swapped_filt) ]
+        if handle_LR_swap:
+            # Keep each opposite-side observation aligned with the original camera subset.
+            swapped_filt = [np.asarray(coords_2D_kpt_swapped)[:, ~np.isnan(scores) & (scores != 0)]
+                            for scores in likelihood_files_filt]
         likelihood_files_filt = [ np.array([ xx for ii, xx in enumerate(x) if not np.isnan(xx) and not xx==0. ]) for x in likelihood_files_filt ]
         # print('y_files_filt ', repr(y_files_filt))
         # print('x_files_filt ', repr(x_files_filt))
@@ -490,77 +486,37 @@ def triangulation_from_best_cameras(config_dict, coords_2D_kpt, coords_2D_kpt_sw
 
         # Swap left and right sides if reprojection error still too high
         if handle_LR_swap and error_min > error_threshold_triangulation:
-            # print('handle')
+            # Swap fewer than half the views to avoid reconstructing the opposite side.
             n_cams_swapped = 1
-            error_off_swap_min = error_min
-            while error_off_swap_min > error_threshold_triangulation and n_cams_swapped < (n_cams - nb_cams_off_tot) / 2: # more than half of the cameras switched: may triangulate twice the same side
-                # print('SWAP: nb_cams_off ', nb_cams_off, 'n_cams_swapped ', n_cams_swapped, 'nb_cams_off_tot ', nb_cams_off_tot)
-                # Create subsets 
-                id_cams_swapped = np.array(list(it.combinations(range(n_cams-nb_cams_off_tot), n_cams_swapped)))
-                # print('id_cams_swapped ', id_cams_swapped)
-                x_files_filt_off_swap = [[x] * len(id_cams_swapped) for x in x_files_filt]
-                y_files_filt_off_swap = [[y] * len(id_cams_swapped) for y in y_files_filt]
-                # print('x_files_filt_off_swap ', x_files_filt_off_swap)
-                # print('y_files_filt_off_swap ', y_files_filt_off_swap)
-                for id_off in range(len(id_cams_off)): # for each configuration with nb_cams_off_tot removed 
-                    for id_swapped, config_swapped in enumerate(id_cams_swapped): # for each of these configurations, test all subconfigurations with with n_cams_swapped swapped
-                        # print('id_off ', id_off, 'id_swapped ', id_swapped, 'config_swapped ',  config_swapped)
-                        x_files_filt_off_swap[id_off][id_swapped][config_swapped] = x_files_swapped_filt[id_off][config_swapped] 
-                        y_files_filt_off_swap[id_off][id_swapped][config_swapped] = y_files_swapped_filt[id_off][config_swapped]
-                                
-                # Triangulate 2D points
-                Q_filt_off_swap = np.array([[weighted_triangulation(projection_matrices_filt[id_off], x_files_filt_off_swap[id_off][id_swapped], y_files_filt_off_swap[id_off][id_swapped], likelihood_files_filt[id_off]) 
-                                                for id_swapped in range(len(id_cams_swapped))]
-                                                for id_off in range(len(id_cams_off))] )
-                
-                # Reprojection
-                if undistort_points:
-                    coords_2D_kpt_calc_off_swap = [np.array([[cv2.projectPoints(np.array(Q_filt_off_swap[id_off][id_swapped][:-1]), calib_params_R_filt[id_off][j], calib_params_T_filt[id_off][j], calib_params_K_filt[id_off][j], calib_params_dist_filt[id_off][j])[0].ravel() 
-                                                    for j in range(n_cams-nb_cams_off_tot)] 
-                                                    for id_swapped in range(len(id_cams_swapped))])
-                                                    for id_off in range(len(id_cams_off))]
-                    coords_2D_kpt_calc_off_swap = np.array([[[coords_2D_kpt_calc_off_swap[id_off][id_swapped,:,0], coords_2D_kpt_calc_off_swap[id_off][id_swapped,:,1]] 
-                                                    for id_swapped in range(len(id_cams_swapped))] 
-                                                    for id_off in range(len(id_cams_off))])
-                else:
-                    coords_2D_kpt_calc_off_swap = [np.array([reprojection(projection_matrices_filt[id_off], Q_filt_off_swap[id_off][id_swapped]) 
-                                                    for id_swapped in range(len(id_cams_swapped))])
-                                                    for id_off in range(len(id_cams_off))]
-                # print(repr(coords_2D_kpt_calc_off_swap))
-                x_calc_off_swap = [c[:,0] for c in coords_2D_kpt_calc_off_swap]
-                y_calc_off_swap = [c[:,1] for c in coords_2D_kpt_calc_off_swap]
-                
-                # Reprojection error
-                # print('x_files_filt_off_swap ', x_files_filt_off_swap)
-                # print('x_calc_off_swap ', x_calc_off_swap)
-                error_off_swap = []
-                for id_off in range(len(id_cams_off)):
-                    error_percam = []
-                    for id_swapped, config_swapped in enumerate(id_cams_swapped):
-                        # print(id_off,id_swapped,n_cams,nb_cams_off)
-                        # print(repr(x_files_filt_off_swap))
-                        q_file_off_swap = [(x_files_filt_off_swap[id_off][id_swapped][i], y_files_filt_off_swap[id_off][id_swapped][i]) for i in range(n_cams - nb_cams_off_tot)]
-                        q_calc_off_swap = [(x_calc_off_swap[id_off][id_swapped][i], y_calc_off_swap[id_off][id_swapped][i]) for i in range(n_cams - nb_cams_off_tot)]
-                        error_percam.append( np.mean( [euclidean_distance(q_file_off_swap[i], q_calc_off_swap[i]) for i in range(len(q_file_off_swap))] ) )
-                    error_off_swap.append(error_percam)
-                error_off_swap = np.array(error_off_swap)
-                # print('error_off_swap ', error_off_swap)
-                
-                # Choosing best triangulation (with min reprojection error)
-                error_off_swap_min = np.min(error_off_swap)
-                best_off_swap_config = np.unravel_index(error_off_swap.argmin(), error_off_swap.shape)
-                
-                id_off_cams = best_off_swap_config[0]
-                id_swapped_cams = id_cams_swapped[best_off_swap_config[1]]
-                Q_best = Q_filt_off_swap[best_off_swap_config][:-1]
+            while error_min > error_threshold_triangulation and n_cams_swapped < (n_cams - nb_cams_off_tot) / 2:
+                for i, projections in enumerate(projection_matrices_filt):
+                    original = np.array([x_files_filt[i], y_files_filt[i], likelihood_files_filt[i]])
+                    for cams in it.combinations(range(len(projections)), n_cams_swapped):
+                        # Start each candidate from the same observations and swap x, y and likelihood together.
+                        candidate = original.copy()
+                        candidate[:, cams] = swapped_filt[i][:, cams]
+                        if not np.isfinite(candidate).all() or (candidate[2] <= 0).any():
+                            continue
 
+                        point = weighted_triangulation(projections, *candidate)
+                        if undistort_points:
+                            projected = [
+                                cv2.projectPoints(point[:3], calib_params_R_filt[i][j], calib_params_T_filt[i][j],
+                                                  calib_params_K_filt[i][j], calib_params_dist_filt[i][j])[0].ravel()
+                                for j in range(len(projections))
+                            ]
+                        else:
+                            projected = np.array(reprojection(projections, point)).T
+
+                        error_swap = np.mean([euclidean_distance(obs, proj)
+                                              for obs, proj in zip(candidate[:2].T, projected)])
+                        if error_swap < error_min:
+                            error_min = error_swap
+                            best_cams = i
+                            nb_cams_excluded = nb_cams_excluded_filt[i]
+                            Q = point[:3]
                 n_cams_swapped += 1
 
-            if error_off_swap_min < error_min:
-                error_min = error_off_swap_min
-                best_cams = id_off_cams
-                Q = Q_best
-        
         # print(error_min)
         
         nb_cams_off += 1
