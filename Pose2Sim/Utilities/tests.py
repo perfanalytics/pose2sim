@@ -217,6 +217,44 @@ class TestWorkflow(unittest.TestCase):
         Pose2Sim.runAll(do_synchronization=False, do_filtering=False, do_kinematics=False)
 
 
+class TestTriangulation(unittest.TestCase):
+    def test_left_right_swap(self):
+        import numpy as np
+        from Pose2Sim.common import weighted_triangulation
+        from Pose2Sim.triangulation import triangulation_from_best_cameras
+
+        projections = [np.array([[1000., 0, 320, tx], [0, 1000, 240, 0], [0, 0, 1, 0]])
+                       for tx in (1000, 0, -1000)]
+        config = {'triangulation': {'handle_LR_swap': True, 'min_cameras_for_triangulation': 3,
+                                    'reproj_error_threshold_triangulation': 10}}
+        # The middle camera has exchanged the labels of (0, 0, 5) and (0.5, 0.5, 5).
+        left = np.array([[520., 420., 120.], [240., 340., 240.], [1., 1., 1.]])
+        right = np.array([[620., 320., 220.], [340., 240., 340.], [1., 1., 1.]])
+        point, error, excluded, _ = triangulation_from_best_cameras(config, left, right, projections, {})
+        np.testing.assert_allclose(point, [0, 0, 5], atol=1e-8)
+        self.assertAlmostEqual(error, 0)
+        self.assertEqual(excluded, 0)
+
+        # Excluding an outlier must preserve the correspondence between the remaining views.
+        extra = np.array([[1000., 0, 320, 500], [0, 1000, 240, 0], [0, 0, 1, 0]])
+        left_four = np.column_stack(([100., 110., 1.], left))
+        right_four = np.column_stack(([160., 120., 1.], right))
+        point, _, excluded, ids = triangulation_from_best_cameras(
+            config, left_four, right_four, [extra] + projections, {})
+        np.testing.assert_allclose(point, [0, 0, 5], atol=1e-8)
+        self.assertEqual(excluded, 1)
+        np.testing.assert_array_equal(ids, [0])
+
+        # A noisy replacement must carry its own weight, even if another view lacks the opposite point.
+        right[:, 0] = np.nan
+        right[:, 1] = [320., 252., 0.4]
+        corrected = left.copy()
+        corrected[:, 1] = right[:, 1]
+        expected = weighted_triangulation(projections, *corrected)
+        point, _, _, _ = triangulation_from_best_cameras(config, left, right, projections, {})
+        np.testing.assert_allclose(point, expected[:3], atol=1e-8)
+
+
 def main():
     '''
     Entry point for running Pose2Sim tests.
