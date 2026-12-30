@@ -18,8 +18,8 @@
 
 ## INIT
 import pandas as pd
-import re
 import argparse
+from pathlib import Path
 
 
 ## AUTHORSHIP INFORMATION
@@ -38,7 +38,7 @@ __status__ = "Development"
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('-i', '--input_file', required = True, help='trc input file')
-    parser.add_argument('-f', '--output_frequency', required = True, help='required output frequency')
+    parser.add_argument('-f', '--output_frequency', required = True, help='positive output frequency that evenly divides the input rate')
     parser.add_argument('-o', '--output_file', required=False, help='trc desampled output file')
     args = vars(parser.parse_args())
     
@@ -67,21 +67,31 @@ def trc_desample_func(*args):
         f_out = int(args[1])
         trc_desampled_path = trc_path.replace('.trc', f'_{f_out}fps.trc')
     
+    # A case-sensitive suffix replacement can leave e.g. trial.TRC pointing at the source.
+    if Path(trc_desampled_path).resolve() == Path(trc_path).resolve():
+        source = Path(trc_path)
+        trc_desampled_path = source.with_name(f'{source.stem}_{f_out}fps.trc')
+
     # header
     with open(trc_path, 'r') as trc_file:
         header = [next(trc_file) for line in range(5)]
-    params_in = re.split('\t|\n', header[2])[:-1]
-    params_in = [int(p) if i not in [3,4] else p for i,p in enumerate(params_in)]
-    f_in = params_in[0]
-    params_out = [int(p*f_out/f_in) if i not in [3,4] else p for i,p in enumerate(params_in)]
-    params_out = [str(p) for i,p in enumerate(params_out)]
-    header[2] = '\t'.join(params_out) + '\n'
-    
-    # data
-    Q = pd.read_csv(trc_path, sep="\t", skiprows=4)
-    Q = Q.iloc[::int(f_in/f_out),:]
-    Q.iloc[:,0] = range(len(Q))
-    
+    params = dict(zip(header[1].strip().split('\t'), header[2].strip().split('\t')))
+    f_in = float(params['DataRate'])
+    if f_in <= 0 or f_out <= 0 or f_in % f_out != 0:
+        raise ValueError('The output frequency must be positive and divide the input rate evenly.')
+
+    # Use the marker count, since a trailing tab on the XYZ header can add a spurious column.
+    ncols = 2 + 3 * int(params['NumMarkers'])
+    Q = pd.read_csv(trc_path, sep='\t', skiprows=5, header=None, usecols=range(ncols))
+    Q = Q.iloc[::int(f_in / f_out)].copy()
+    first_frame = int(Q.iloc[0, 0])
+    Q.iloc[:, 0] = range(first_frame, first_frame + len(Q))
+
+    # Keep the source camera rate and original recording metadata.
+    params['DataRate'] = str(f_out)
+    params['NumFrames'] = str(len(Q))
+    header[2] = '\t'.join(params.values()) + '\n'
+
     # write trc
     with open(trc_desampled_path, 'w') as trc_o:
         [trc_o.write(line) for line in header]

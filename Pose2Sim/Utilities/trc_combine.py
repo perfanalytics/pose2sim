@@ -124,7 +124,7 @@ def trc_from_header_data(Header, Data, combined_path):
     header1_str1 = '\t'.join(Header.keys())
     header1_str2 = '\t'.join(Header.values())
 
-    labels_markers = [s.split('_')[0] for s in Data.columns][2::3]
+    labels_markers = [s.removesuffix('_X') for s in Data.columns[2::3]]
     header2_str1 = 'Frame#\tTime\t' + '\t\t\t'.join([item.strip() for item in labels_markers]) + '\t\t'
     header2_str2 = '\t\t'+'\t'.join(['X{i}\tY{i}\tZ{i}'.format(i=i+1) for i in range(int(Header['NumMarkers']))])
 
