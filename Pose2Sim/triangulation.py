@@ -375,8 +375,9 @@ def triangulation_from_best_cameras(config_dict, coords_2D_kpt, coords_2D_kpt_sw
 
     undistort_points = config_dict.get('triangulation', {}).get('undistort_points', False)
     if undistort_points:
-        calib_params_K = calib_params['K']
-        calib_params_dist = calib_params['dist']
+        # triangulate_all already undistorted the observations into optim_K pixel coordinates.
+        calib_params_K = calib_params['optim_K']
+        calib_params_dist = [None] * len(calib_params_K)
         calib_params_R = calib_params['R']
         calib_params_T = calib_params['T']
 
