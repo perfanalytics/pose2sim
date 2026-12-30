@@ -61,7 +61,7 @@ from anytree import RenderTree
 from matplotlib.widgets import TextBox, Button
 
 from Pose2Sim.common import sort_stringlist_by_last_number, bounding_boxes, interpolate_zeros_nans, \
-                            is_video_file, is_image_file
+                            is_video_file, is_image_file, natural_sort_key
 from Pose2Sim.poseEstimation import setup_model_class_mode
 from Pose2Sim.skeletons import *
 
@@ -829,7 +829,7 @@ def keypoints_ui(keypoints_to_consider, keypoints_names):
     initial_colors = [SELECTED_COLOR if kp in keypoints_to_consider else UNSELECTED_COLOR if kp in keypoints_names else NONE_COLOR for kp in all_keypoints]
     
     # Create scatter plot
-    selected_keypoints = keypoints_to_consider
+    selected_keypoints = list(keypoints_to_consider)
     scatter = ax_keypoints.scatter(keypoints_x, keypoints_y, c=initial_colors, picker=True)
     
     # Add keypoint labels
@@ -1066,6 +1066,7 @@ def select_person(vid_or_img_files, cam_names, json_files_names_range, search_ar
     selected_keypoints = keypoints_ui(keypoints_to_consider, keypoints_names)
     if len(selected_keypoints) == 0:
         logging.warning('Synchronization requires to select at least one reference keypoint, none were selected. Selecting all of them.')
+        selected_keypoints = list(keypoints_names)
     else:
         logging.info(f'Selected keypoints: {selected_keypoints}')
     
@@ -1075,38 +1076,31 @@ def select_person(vid_or_img_files, cam_names, json_files_names_range, search_ar
     keypoints_to_consider = selected_keypoints
     time_RAM_list = []
     
-    try: # video files
-        video_files_dict = {cam_name: file for cam_name in cam_names for file in vid_or_img_files if cam_name in Path(file).name}
-    except: # image directories
-        video_files_dict = {cam_name: files for cam_name in cam_names for files in vid_or_img_files if cam_name in Path(files[0]).name}
+    # Pose estimation uses the video stem or the image directory stem as the camera name.
+    video_files_dict = {}
+    for source in vid_or_img_files:
+        name = Path(source[0]).parent.stem if isinstance(source, list) else Path(source).stem
+        video_files_dict[name] = source
 
     for i, cam_name in enumerate(cam_names):
         vid_or_img_files_cam = video_files_dict.get(cam_name)
         if not vid_or_img_files_cam:
-            logging.warning(f'No video file nor image directory found for camera {cam_name}')
-            selected_id_list.append(None)
-            time_RAM_list.append(time_range_around_maxspeed)  # Use default value for missing cameras
-            continue
-            
-        try:
-            cap = cv2.VideoCapture(vid_or_img_files_cam)
-            if not cap.isOpened():
-                raise
-        except:
+            raise ValueError(f'No video file or image directory found for camera {cam_name}.')
+
+        if isinstance(vid_or_img_files_cam, list):
             cap = vid_or_img_files_cam
+        else:
+            cap = cv2.VideoCapture(str(vid_or_img_files_cam))
 
         frame_to_json = {int(re.split(r'(\d+)', name)[-2]): name for name in json_files_names_range[i]}
         frame_number = search_around_frames[i][0]
 
         frame_rgb, bounding_boxes_list = load_frame_and_bounding_boxes(cap, frame_number, frame_to_json, pose_dir, json_dirs_names[i])
         if frame_rgb is None:
-            logging.warning(f'Cannot read frame {frame_number} from video {vid_or_img_files_cam}')
-            selected_id_list.append(None)
-            time_RAM_list.append(time_range_around_maxspeed)  # Use default value for missing cameras
             if isinstance(cap, cv2.VideoCapture):
                 cap.release()
-            continue
-        
+            raise ValueError(f'Cannot read frame {frame_number} for camera {cam_name}.')
+
         # Initialize UI for person/frame selection only (no keypoint selection)
         ui = person_ui(frame_rgb, cam_name, frame_number, search_around_frames, time_range_around_maxspeed, fps, i, frame_to_json, pose_dir, json_dirs_names)
         ui['cap'] = cap
@@ -1161,7 +1155,8 @@ def select_person(vid_or_img_files, cam_names, json_files_names_range, search_ar
 
         # Show plot and wait for user input
         plt.show()
-        cap.release()
+        if isinstance(cap, cv2.VideoCapture):
+            cap.release()
 
         # Store selected values after OK button is clicked
         selected_id_list.append(int(ui['controls']['person_textbox'].text))
@@ -1205,7 +1200,7 @@ def load_frame_and_bounding_boxes(cap, frame_number, frame_to_json, pose_dir, js
         if frame_number >= len(cap):
             return None, []
         image_path = cap[frame_number]
-        frame = cv2.imread(image_path)
+        frame = cv2.imread(str(image_path))
         if frame is None:
             return None, []
         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -1322,9 +1317,11 @@ def vert_speed(df, axis='y'):
     '''
 
     axis_dict = {'x':0, 'y':1, 'z':2}
+    if len(df) < 2:
+        raise ValueError('At least two frames are required to calculate keypoint speed.')
     df_diff = df.diff()
     df_diff = df_diff.fillna(df_diff.iloc[1]*2)
-    df_vert_speed = pd.DataFrame([df_diff.loc[:, 2*k + axis_dict[axis]] for k in range(int(df_diff.shape[1] / 2))]).T # modified ( df_diff.shape[1]*2 to df_diff.shape[1] / 2 )
+    df_vert_speed = df_diff.iloc[:, axis_dict[axis]::2]
     df_vert_speed.columns = np.arange(len(df_vert_speed.columns))
     return df_vert_speed
 
@@ -1436,7 +1433,7 @@ def synchronize_cams_all(config_dict):
         try:
             image_folders = [f for f in os.listdir(video_dir) if Path(Path(video_dir) / f).is_dir()]
             for image_folder in image_folders:
-                img_files = sorted([f for f in (Path(video_dir) / image_folder).glob('*') if is_image_file(f)])
+                img_files = sorted([f for f in (Path(video_dir) / image_folder).glob('*') if is_image_file(f)], key=natural_sort_key)
                 if img_files:
                     vid_or_img_files.append(img_files)
         except:
@@ -1524,9 +1521,7 @@ def synchronize_cams_all(config_dict):
         raise ValueError(f'No json files found within the specified frame range ({frame_range}) at the times {approx_time_maxspeed} +/- {time_range_around_maxspeed} s.')
     
     json_files_range = [[Path(pose_dir) / j_dir / j_file for j_file in json_files_names_range[j]] for j, j_dir in enumerate(json_dirs_names)]
-    kpt_indices = [i for i,k in zip(keypoints_ids, keypoints_names) if k in keypoints_to_consider]
-    kpt_id_in_df = np.array([[keypoints_ids.index(k)*2,keypoints_ids.index(k)*2+1]  for k in kpt_indices]).ravel()
-    
+
     # Handle manual selection if synchronization_gui is True
     if synchronization_gui:
         if vid_or_img_files:
@@ -1551,7 +1546,9 @@ def synchronize_cams_all(config_dict):
                                for j, j_dir in enumerate(json_dirs_names)]
 
         else:
-            logging.warning('No video files found. Synchronization GUI will not be available.')                               
+            logging.warning('No video files found. Synchronization GUI will not be available.')
+            synchronization_gui = False
+            selected_id_list = [None] * cam_nb
     else:
         selected_id_list = [None] * cam_nb
         if isinstance(approx_time_maxspeed, list): # search around max speed
@@ -1561,11 +1558,17 @@ def synchronize_cams_all(config_dict):
         else:
             raise ValueError('approx_time_maxspeed should be a list of floats or "auto"')
 
+    # The GUI can change the selection. Each keypoint now contributes an x/y pair.
+    kpt_id_in_df = [col for i, name in enumerate(keypoints_names) if name in keypoints_to_consider
+                    for col in (2*i, 2*i+1)]
+    if not kpt_id_in_df:
+        raise ValueError('No selected synchronization keypoints match the pose model.')
+
     logging.info(f'\nKeypoints used to compute the best synchronization offset: {keypoints_to_consider}.')
     logging.info(f'These keypoints are filtered with a Butterworth filter (cut-off frequency: {filter_cutoff} Hz, order: {filter_order}).')
     logging.info(f'They are removed when their likelihood is below {likelihood_threshold}.\n')
 
-    padlen = 3 * (max(len(a), len(b)) - 1)
+    padlen = 3 * max(len(a), len(b))  # scipy.signal.filtfilt default
     
     for i in range(cam_nb):
         df_coords.append(convert_json2pandas(json_files_range[i], likelihood_threshold=likelihood_threshold, keypoints_ids=keypoints_ids, synchronization_gui=synchronization_gui, selected_id=selected_id_list[i]))

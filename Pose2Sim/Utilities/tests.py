@@ -216,6 +216,41 @@ class TestWorkflow(unittest.TestCase):
         os.chdir(project_dir)
         Pose2Sim.runAll(do_synchronization=False, do_filtering=False, do_kinematics=False)
 
+    def test_synchronization_keypoint_selection(self):
+        import cv2
+        import json
+        import numpy as np
+        import tempfile
+        from Pose2Sim import synchronization as sync
+
+        # Only the right wrist is delayed. All other joints have a larger, simultaneous motion.
+        for frames, gui, delay in [(24, True, 3), (6, False, 0), (9, False, 0)]:
+            with self.subTest(frames=frames), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for cam in range(2):
+                    if gui:
+                        images = root / 'videos' / f'cam{cam}'
+                        images.mkdir(parents=True)
+                        cv2.imwrite(str(images / '000000.png'), np.zeros((120, 160, 3), dtype=np.uint8))
+                    folder = root / 'pose' / f'cam{cam}_json'
+                    folder.mkdir(parents=True)
+                    for i in range(frames):
+                        points = [10, 1000 if i == 10 else 100, 1.] * 26
+                        wrist_frame = min(6, (frames - 1) // 2) + cam * delay
+                        points[3 * 10 + 1] = 150 if i == wrist_frame else 100  # HALPE_26 RWrist
+                        data = {'source': i, 'people': [{'pose_keypoints_2d': points}]}
+                        (folder / f'cam{cam}_{i:06}.json').write_text(json.dumps(data))
+
+                config = {'project': {'project_dir': tmp, 'frame_rate': 30},
+                          'synchronization': {'synchronization_gui': gui, 'display_sync_plots': False,
+                                              'keypoints_to_consider': 'all' if gui else ['RWrist']}}
+                with patch.object(sync, 'keypoints_ui', return_value=['RWrist']), \
+                     patch.object(sync.plt, 'show', side_effect=lambda: sync.plt.close()):
+                    sync.synchronize_cams_all(config)
+
+                output = root / 'pose-sync' / 'cam1_json' / 'cam1_000001.json'
+                self.assertEqual(json.loads(output.read_text())['source'], 1 + delay)
+
 
 def main():
     '''
