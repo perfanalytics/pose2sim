@@ -229,5 +229,38 @@ def main():
     sys.exit(not result.wasSuccessful())
 
 
+class TestPersonAssociation(unittest.TestCase):
+    def test_padded_person_indices(self):
+        import json
+        import tempfile
+        import numpy as np
+        from Pose2Sim import personAssociation as association
+
+        K = np.array([[1000., 0, 320], [0, 1000., 240], [0, 0, 1]])
+        projections = [K @ np.column_stack((np.eye(3), [x, 0, 0])) for x in (1, 0, -1)]
+        config = {'triangulation': {'min_cameras_for_triangulation': 3}}
+        placeholders = [{'pose_keypoints_2d': [np.nan] * 3}, {'pose_keypoints_2d': []}, {}]
+        with tempfile.TemporaryDirectory() as tmp:
+            inputs = [Path(tmp) / f'cam{i}.json' for i in range(3)]
+            outputs = [Path(tmp) / f'tracked{i}.json' for i in range(3)]
+            people = [{'pose_keypoints_2d': [x, 240., 1.]} for x in (520., 320., 120.)]
+            for path, person in zip(inputs, people):
+                path.write_text(json.dumps({'people': [person]}))
+
+            for padding in [[], placeholders] + [[p] for p in placeholders]:
+                with self.subTest(padding=padding):
+                    inputs[1].write_text(json.dumps({'people': padding + [people[1]]}))
+                    candidates = association.persons_combinations(inputs)
+                    error, proposals, _ = association.best_persons_and_cameras_combination(
+                        config, inputs, candidates, projections, 0, {})
+                    association.rewrite_json_files(outputs, inputs, proposals, 3)
+                    self.assertEqual(json.loads(outputs[1].read_text())['people'], [people[1]])
+                    np.testing.assert_array_equal(proposals, [[0, len(padding), 0]])
+                    self.assertLess(error, 1e-6)
+
+            inputs[1].write_text(json.dumps({'people': placeholders}))
+            np.testing.assert_array_equal(association.persons_combinations(inputs), [[0, np.nan, 0]])
+
+
 if __name__ == '__main__':
     main()
