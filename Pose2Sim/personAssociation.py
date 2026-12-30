@@ -114,16 +114,9 @@ def triangulate_comb(comb, coords, P_all, calib_params, config_dict):
     - Q_comb: array: 3D coordinates of the triangulated point
     ''' 
 
-    undistort_points = config_dict.get('triangulation', {}).get('undistort_points', False)
-    
     # Filter coords and projection_matrices containing nans
     coords_filt = [coords[i] for i in range(len(comb)) if not np.isnan(comb[i])]
     projection_matrices_filt = [P_all[i] for i in range(len(comb)) if not np.isnan(comb[i])]
-    if undistort_points:
-        calib_params_R_filt = [calib_params['R'][i] for i in range(len(comb)) if not np.isnan(comb[i])]
-        calib_params_T_filt = [calib_params['T'][i] for i in range(len(comb)) if not np.isnan(comb[i])]
-        calib_params_K_filt = [calib_params['K'][i] for i in range(len(comb)) if not np.isnan(comb[i])]
-        calib_params_dist_filt = [calib_params['dist'][i] for i in range(len(comb)) if not np.isnan(comb[i])]
 
     # Triangulate 2D points
     try:
@@ -132,13 +125,8 @@ def triangulate_comb(comb, coords, P_all, calib_params, config_dict):
     except:
         Q_comb = [np.nan, np.nan, np.nan, 1.]
 
-    # Reprojection
-    if undistort_points:
-        coords_2D_kpt_calc_filt = [cv2.projectPoints(np.array(Q_comb[:-1]), calib_params_R_filt[i], calib_params_T_filt[i], calib_params_K_filt[i], calib_params_dist_filt[i])[0] for i in range(len(Q_comb))]
-        x_calc = [coords_2D_kpt_calc_filt[i][0,0,0] for i in range(len(Q_comb))]
-        y_calc = [coords_2D_kpt_calc_filt[i][0,0,1] for i in range(len(Q_comb))]
-    else:
-        x_calc, y_calc = reprojection(projection_matrices_filt, Q_comb)
+    # The filtered projection matrices already use the same pixel coordinates as the observations.
+    x_calc, y_calc = reprojection(projection_matrices_filt, Q_comb)
 
     # Reprojection error
     error_comb_per_cam = []

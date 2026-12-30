@@ -67,6 +67,39 @@ __status__ = "Development"
 
 ## FUNCTIONS
 class TestWorkflow(unittest.TestCase):
+    def test_undistorted_reprojection(self):
+        import cv2
+        import numpy as np
+        from Pose2Sim.personAssociation import triangulate_comb
+        from Pose2Sim.triangulation import triangulation_from_best_cameras
+
+        size = (1280, 720)
+        K = np.array([[900., 0, 640], [0, 900., 360], [0, 0, 1]])
+        dist = np.array([-0.15, 0., 0., 0.])
+        optim_K = cv2.getOptimalNewCameraMatrix(K, dist, size, 1, size)[0]
+        rotation = np.zeros(3)
+        translations = [np.array([x, 0., 0.]) for x in (1., 0., -1.)]
+        calib = {'K': [K]*3, 'dist': [dist]*3, 'optim_K': [optim_K]*3, 'R': [rotation]*3, 'T': translations}
+        config = {'triangulation': {'undistort_points': True, 'min_cameras_for_triangulation': 3}}
+        point = np.array([1., 0.8, 5.])
+        projections, observations = [], []
+        for t in translations:
+            projections.append(optim_K @ np.column_stack((np.eye(3), t)))
+            raw = cv2.projectPoints(point, rotation, t, K, dist)[0]
+            x, y = cv2.undistortPoints(raw, K, dist, P=optim_K).ravel()
+            observations.append([x, y, 1.])
+
+        coords = np.array(observations).T
+        with self.subTest(stage='triangulation'):
+            result, error, excluded, _ = triangulation_from_best_cameras(config, coords, coords, projections, calib)
+            np.testing.assert_allclose(result, point, atol=1e-5)
+            self.assertLess(error, 1e-3)
+            self.assertEqual(excluded, 0)
+        with self.subTest(stage='association'):
+            error, _, result = triangulate_comb(np.zeros(3), observations, projections, calib, config)
+            np.testing.assert_allclose(result[:3], point, atol=1e-5)
+            self.assertLess(error, 1e-3)
+
     @patch('builtins.input', return_value='no')  # Mock input() to return 'no'
     def test_workflow(self, mock_input):
         '''
