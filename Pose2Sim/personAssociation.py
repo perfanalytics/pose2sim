@@ -67,36 +67,23 @@ __status__ = "Development"
 def persons_combinations(json_files_framef):
     '''
     Find all possible combinations of detected persons' ids. 
-    Person's id when no person detected is set to -1.
+    Each ID is an index into the original people list, or NaN if no person was detected.
     
     INPUT:
     - json_files_framef: list of strings
 
     OUTPUT:
-    - personsIDs_comb: array, list of lists of int
+    - personsIDs_comb: array of candidate indices, one column per camera
     '''
-    
-    n_cams = len(json_files_framef)
-    
-    # amount of persons detected for each cam
-    nb_persons_per_cam = []
-    for c in range(n_cams):
-        try:
-            with open(json_files_framef[c], 'r') as js:
-                people = json.load(js)['people']
-                people = [p for p in people if not all(np.isnan(p["pose_keypoints_2d"][::3]))]
-                nb_persons_per_cam += [len(people)]
-        except:
-            nb_persons_per_cam += [0]
-    
-    # persons combinations
-    id_no_detect = [i for i, x in enumerate(nb_persons_per_cam) if x == 0]  # ids of cameras that have not detected any person
-    nb_persons_per_cam = [x if x != 0 else 1 for x in nb_persons_per_cam] # temporarily replace persons count by 1 when no detection
-    range_persons_per_cam = [range(nb_persons_per_cam[c]) for c in range(n_cams)] 
-    personsIDs_comb = np.array(list(it.product(*range_persons_per_cam)), float) # all possible combinations of persons' ids
-    personsIDs_comb[:,id_no_detect] = np.nan # -1 = persons' ids when no person detected
-    
-    return personsIDs_comb
+
+    # Keep the original slots so rewrite_json_files reads the same people we triangulated.
+    choices = []
+    for path in json_files_framef:
+        poses = read_json(path, preserve_indices=True)
+        ids = [i for i, pose in enumerate(poses)
+               if len(pose) >= 3 and not np.isnan(np.asarray(pose[::3], dtype=float)).all()]
+        choices.append(ids or [np.nan])
+    return np.array(list(it.product(*choices)), dtype=float)
 
 
 def triangulate_comb(comb, coords, P_all, calib_params, config_dict):
@@ -191,7 +178,7 @@ def best_persons_and_cameras_combination(config_dict, json_files_framef, persons
     best_comb = None
     best_Q = None
 
-    all_json_data = [read_json(json_files_framef[c]) for c in range(n_cams)]
+    all_json_data = [read_json(path, preserve_indices=True) for path in json_files_framef]
     while error_min > error_threshold_tracking and n_cams - (nb_cams_missing + nb_cams_off_extra) >= min_cameras_for_triangulation:
         # Try all persons combinations
         for combination in personsIDs_combinations:
@@ -258,13 +245,16 @@ def best_persons_and_cameras_combination(config_dict, json_files_framef, persons
     return best_error, best_comb, best_Q
     
 
-def read_json(js_file):
+def read_json(js_file, preserve_indices=False):
     '''
-    Read OpenPose json file
+    Read OpenPose keypoints. Keep empty slots for single-person association
+    when the indices will be used to look up people in the original file.
     '''
     try:
         with open(js_file, 'r') as json_f:
             js = json.load(json_f)
+            if preserve_indices:
+                return [person.get('pose_keypoints_2d') or [] for person in js['people']]
             json_data = []
             for people in range(len(js['people'])):
                 if len(js['people'][people]['pose_keypoints_2d']) < 3: continue
