@@ -65,6 +65,55 @@ __email__ = "contact@david-pagnon.com"
 __status__ = "Development"
 
 
+class TestTRCUtilities(unittest.TestCase):
+    def test_trc_metadata(self):
+        import tempfile
+        from Pose2Sim.Utilities.trc_combine import combine_trc_headerdata, trc_from_header_data
+        from Pose2Sim.Utilities.trc_desample import trc_desample_func
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inputs = [root / 'left.trc', root / 'right.trc']
+            for path, marker in zip(inputs, ['hand_left', 'hand_right']):
+                path.write_text(
+                    'PathFileType\t4\t(X/Y/Z)\ttest.trc\n'
+                    'DataRate\tCameraRate\tNumFrames\tNumMarkers\tUnits\tOrigDataRate\tOrigDataStartFrame\tOrigNumFrames\n'
+                    '100\t100\t5\t1\tm\t100\t1\t5\n'
+                    f'Frame#\tTime\t{marker}\t\t\n'
+                    '\t\tX1\tY1\tZ1\t\n'
+                    + ''.join(f'{i+1}\t{i/100}\t{i}\t2\t3\n' for i in range(5)))
+
+            combined = root / 'combined.trc'
+            header, data = combine_trc_headerdata(*inputs)
+            trc_from_header_data(header, data, str(combined))
+            with self.subTest(stage='combine'):
+                labels = combined.read_text().splitlines()[3].split('\t')[2::3]
+                self.assertEqual(labels, ['hand_left', 'hand_right'])
+
+            with self.subTest(stage='downsample'):
+                trc_desample_func(str(inputs[0]), 50)
+                lines = (root / 'left_50fps.trc').read_text().splitlines()
+                self.assertEqual(lines[2], '50\t100\t3\t1\tm\t100\t1\t5')
+                rows = [line.split('\t') for line in lines[5:]]
+                self.assertTrue(all(len(row) == 5 for row in rows))
+                self.assertEqual([int(row[0]) for row in rows], [1, 2, 3])
+                self.assertEqual([float(row[1]) for row in rows], [0., 0.02, 0.04])
+                self.assertEqual([float(row[2]) for row in rows], [0., 2., 4.])
+
+            with self.subTest(stage='uppercase extension'):
+                source = root / 'trial.TRC'
+                original = inputs[0].read_bytes()
+                source.write_bytes(original)
+                trc_desample_func(str(source), 50)
+                self.assertEqual(source.read_bytes(), original)
+                self.assertTrue((root / 'trial_50fps.trc').is_file())
+
+            with self.subTest(stage='non-integral stride'):
+                with self.assertRaises(ValueError):
+                    trc_desample_func(str(inputs[0]), 30)
+                self.assertFalse((root / 'left_30fps.trc').exists())
+
+
 ## FUNCTIONS
 class TestWorkflow(unittest.TestCase):
     @patch('builtins.input', return_value='no')  # Mock input() to return 'no'
